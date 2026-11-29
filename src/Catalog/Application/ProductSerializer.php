@@ -127,6 +127,60 @@ final class ProductSerializer {
 	}
 
 	/**
+	 * A product as buyers see it in a list, from its row (CTL-15): no stock count, SKU or state.
+	 *
+	 * @param array<string, string|null> $row Row for the product as a whole.
+	 * @return array<string, mixed>
+	 */
+	public static function publicItem( array $row ): array {
+		$card = json_decode( (string) $row['card'], true );
+		$card = is_array( $card ) ? $card : array();
+
+		return array(
+			'id'              => (int) ( $card['id'] ?? 0 ),
+			'type'            => (string) ( $card['type'] ?? '' ),
+			'name'            => (string) $row['name'],
+			'url'             => (string) ( $card['url'] ?? '' ),
+			'image'           => is_array( $card['image'] ?? null ) ? $card['image'] : null,
+			'offer_id'        => (int) $row['vendor_offer_id'],
+			'store'           => is_array( $card['store'] ?? null ) ? $card['store'] : null,
+			'effective_price' => self::decimal( $row['effective_price'] ),
+			'min_price'       => self::decimal( $row['min_price'] ),
+			'max_price'       => self::decimal( $row['max_price'] ),
+			'stock_status'    => (string) $row['stock_status'],
+		);
+	}
+
+	/**
+	 * A product's offer as buyers see it (CTL-15), with its variations' prices and stock status.
+	 *
+	 * @param array<string, string|null>       $row        The offer's row for the product as a whole.
+	 * @param list<array<string, string|null>> $variations Its variations' rows.
+	 * @return array<string, mixed>
+	 */
+	public static function publicOffer( array $row, array $variations ): array {
+		$item = self::publicItem( $row );
+		unset( $item['id'], $item['type'], $item['name'], $item['url'], $item['image'] );
+		$item['vendor_id']  = (int) $row['vendor_id'];
+		$item['variations'] = array_map(
+			static function ( array $variation ): array {
+				$card = json_decode( (string) $variation['card'], true );
+
+				return array(
+					'id'              => (int) $variation['variation_id'],
+					'attributes'      => is_array( $card ) && is_array( $card['attributes'] ?? null ) ? $card['attributes'] : array(),
+					'purchasable'     => '1' === $variation['is_purchasable'],
+					'effective_price' => self::decimal( $variation['effective_price'] ),
+					'stock_status'    => (string) $variation['stock_status'],
+				);
+			},
+			$variations
+		);
+
+		return array( 'offer_id' => (int) $row['vendor_offer_id'] ) + $item;
+	}
+
+	/**
 	 * A moderation list item: the product's state and reason, with its projection row.
 	 *
 	 * @param Product                         $product Catalog product.

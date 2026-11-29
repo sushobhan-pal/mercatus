@@ -41,7 +41,7 @@ final class StorePage {
 	/**
 	 * The store page's blocks.
 	 */
-	public const CONTENT = '<!-- wp:mercatus/store-header /--><!-- wp:mercatus/store-about /-->';
+	public const CONTENT = '<!-- wp:mercatus/store-header /--><!-- wp:mercatus/store-products /--><!-- wp:mercatus/store-about /-->';
 
 	/**
 	 * The store this request shows, as the public sees it.

@@ -452,6 +452,7 @@ final class OutsideEdits {
 			throw $error;
 		}
 		$this->cache->bumpRevision( AvailabilityProjector::productScope( $product_id ) );
+		$this->projector->settle();
 
 		return true;
 	}
@@ -582,5 +583,6 @@ final class OutsideEdits {
 	 */
 	private function changed( Product $product ): void {
 		$this->cache->bumpRevision( AvailabilityProjector::productScope( $product->id ) );
+		$this->projector->settle();
 	}
 }

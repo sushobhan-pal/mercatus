@@ -299,6 +299,19 @@ final class Stores implements StoreDirectory {
 	}
 
 	/**
+	 * A store buyers may see, by slug or ID, with its default location; null when there's none or it's hidden,
+	 * suspended or closed (STO-13).
+	 *
+	 * @param string $store Slug or ID.
+	 * @return array{0: Store, 1: Location|null}|null
+	 */
+	public function listedByKey( string $store ): ?array {
+		$pair = '' === $store ? null : $this->resolve( $store );
+
+		return null !== $pair && $pair[0]->isListed() ? $pair : null;
+	}
+
+	/**
 	 * The marketplace's own default location (vendor 0), for the marketplace's own products (CTL-23). It's made
 	 * from WooCommerce's store address the first time it's needed.
 	 */

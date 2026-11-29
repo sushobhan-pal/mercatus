@@ -15,6 +15,7 @@ use Mercatus\Core\Catalog\Domain\Offer;
 use Mercatus\Core\Catalog\Domain\Product;
 use Mercatus\Core\Catalog\Domain\ProductLifecycle;
 use Mercatus\Core\Catalog\Domain\WooStatus;
+use Mercatus\Core\Contracts\Cache\CachePort;
 use Mercatus\Core\Shared\Clock\Clock;
 use Mercatus\Core\Shared\Money\Decimal;
 use Mercatus\Core\Shared\Projection\Projector;
@@ -42,6 +43,7 @@ final class AvailabilityProjector implements Projector {
 	 * @param StoreUrls              $urls         Store page addresses.
 	 * @param EffectivePriceResolver $resolver     Effective prices.
 	 * @param Clock                  $clock        Clock.
+	 * @param CachePort              $cache        Cache, for the stores' pages.
 	 */
 	public function __construct(
 		private ProductRepository $products,
@@ -53,7 +55,15 @@ final class AvailabilityProjector implements Projector {
 		private StoreUrls $urls,
 		private EffectivePriceResolver $resolver,
 		private Clock $clock,
+		private CachePort $cache,
 	) {}
+
+	/**
+	 * Vendors whose rows changed in this request, for `settle()`.
+	 *
+	 * @var array<int, true>
+	 */
+	private array $touched = array();
 
 	public function desired( int $key ): array {
 		$product = $this->products->byId( $key );
@@ -139,7 +149,39 @@ final class AvailabilityProjector implements Projector {
 	}
 
 	public function write( int $key, array $upserts, array $deletes ): void {
+		$vendors = array();
+		foreach ( $upserts as $row ) {
+			$vendors[ (int) $row['vendor_id'] ] = true;
+		}
+		foreach ( array() === $deletes ? array() : $this->availability->rows( $key ) as $row ) {
+			$vendors[ (int) $row['vendor_id'] ] = true;
+		}
 		$this->availability->write( $key, $upserts, $deletes );
+		// A store's pages are keyed by its vendor's revision (CTL-10). A write inside a transaction bumps it again
+		// once committed (settle()), so a page read in between doesn't stay cached.
+		foreach ( array_keys( $vendors ) as $vendor_id ) {
+			$this->touched[ $vendor_id ] = true;
+			$this->cache->bumpRevision( self::vendorScope( $vendor_id ) );
+		}
+	}
+
+	/**
+	 * After a command commits: bumps the revisions of the stores whose rows it changed.
+	 */
+	public function settle(): void {
+		foreach ( array_keys( $this->touched ) as $vendor_id ) {
+			$this->cache->bumpRevision( self::vendorScope( $vendor_id ) );
+		}
+		$this->touched = array();
+	}
+
+	/**
+	 * A seller's rows' revision scope, which keys its store's pages.
+	 *
+	 * @param int $vendor_id Seller.
+	 */
+	public static function vendorScope( int $vendor_id ): string {
+		return 'catalog-vendor:' . $vendor_id;
 	}
 
 	public function scope( int $key ): string {

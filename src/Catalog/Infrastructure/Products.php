@@ -471,6 +471,15 @@ final class Products implements CatalogDirectory {
 	}
 
 	/**
+	 * A WooCommerce product's catalog ID, or 0 when it has none.
+	 *
+	 * @param int $woo_id WooCommerce product.
+	 */
+	public function catalogId( int $woo_id ): int {
+		return $this->productId( $woo_id );
+	}
+
+	/**
 	 * Whether buyers may buy a product, or one of its variations, now (CTL-13): its state, its offer, and its
 	 * store's, read from the cache, so a store that closes stops selling at once. Null when the product isn't
 	 * the catalog's.
@@ -1027,6 +1036,7 @@ final class Products implements CatalogDirectory {
 	 */
 	private function changed( int $product_id ): void {
 		$this->cache->bumpRevision( AvailabilityProjector::productScope( $product_id ) );
+		$this->projector->settle();
 	}
 
 	/**

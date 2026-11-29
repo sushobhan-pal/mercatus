@@ -9,6 +9,7 @@ declare( strict_types=1 );
 
 namespace Mercatus\Core\Tests\Integration\Store;
 
+use Mercatus\Core\Tests\Integration\Catalog\CatalogTestHelpers;
 use WP_REST_Request;
 use WP_UnitTestCase;
 
@@ -19,7 +20,7 @@ use WP_UnitTestCase;
  */
 final class StorefrontEdgeCacheHeaderTest extends WP_UnitTestCase {
 
-	use StoreTestHelpers;
+	use CatalogTestHelpers;
 
 	private const PUBLIC = 'public, max-age=60, stale-while-revalidate=300';
 
@@ -36,6 +37,25 @@ final class StorefrontEdgeCacheHeaderTest extends WP_UnitTestCase {
 		$again = new WP_REST_Request( 'GET', '/mercatus/v1/stores/' . $vendor['slug'] );
 		$again->set_header( 'If-None-Match', $this->etag( $page ) );
 		$this->assertSame( 304, rest_do_request( $again )->get_status() );
+	}
+
+	public function testTheCatalogsPublicReadsAreEdgeCacheable(): void {
+		$vendor = $this->vendorWithStore();
+		$this->openMyStore();
+		$id = (int) $this->createProduct()['id'];
+		$this->data( $this->call( 'POST', '/me/products/' . $id . '/publish' ), 200 );
+		wp_set_current_user( 0 );
+
+		foreach ( array( '/catalog/offers?store=' . $vendor['slug'], '/catalog/products/' . $id . '/offers' ) as $route ) {
+			$parts   = explode( '?', $route, 2 );
+			$request = new WP_REST_Request( 'GET', '/mercatus/v1' . $parts[0] );
+			parse_str( $parts[1] ?? '', $query );
+			$request->set_query_params( $query );
+			$page = rest_do_request( $request );
+			$this->assertSame( self::PUBLIC, $page->get_headers()['Cache-Control'] ?? null, $route );
+			$request->set_header( 'If-None-Match', $this->etag( $page ) );
+			$this->assertSame( 304, rest_do_request( $request )->get_status(), $route );
+		}
 	}
 
 	public function testActorSpecificResponsesArePrivate(): void {

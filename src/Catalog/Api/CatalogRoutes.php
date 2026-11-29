@@ -12,6 +12,7 @@ namespace Mercatus\Core\Catalog\Api;
 use Mercatus\Core\Catalog\Application\CatalogAccess;
 use Mercatus\Core\Catalog\Application\CatalogDirectory;
 use Mercatus\Core\Catalog\Application\CatalogFields;
+use Mercatus\Core\Catalog\Application\CatalogOffers;
 use Mercatus\Core\Catalog\Application\MediaDirectory;
 use Mercatus\Core\Contracts\Http\Access;
 use Mercatus\Core\Contracts\Http\RouteProvider;
@@ -41,8 +42,9 @@ final class CatalogRoutes implements RouteProvider {
 	 *
 	 * @param CatalogDirectory $catalog Products.
 	 * @param MediaDirectory   $media   Vendors' images.
+	 * @param CatalogOffers    $offers  What buyers may see.
 	 */
-	public function __construct( private CatalogDirectory $catalog, private MediaDirectory $media ) {}
+	public function __construct( private CatalogDirectory $catalog, private MediaDirectory $media, private CatalogOffers $offers ) {}
 
 	public function routes( RouteRegistrar $routes ): void {
 		$full = static fn(): array => self::productSchema();
@@ -95,6 +97,12 @@ final class CatalogRoutes implements RouteProvider {
 			),
 			static fn(): array => self::mediaSchema()
 		);
+		$routes->add(
+			'/catalog/offers',
+			array( $this->endpoint( 'GET', 'storeOffers', Access::Open, null, 'One store\'s products for sale, newest first or by price', self::storeOffersListing()->args() + self::storeArg(), false, 'offer' ) ),
+			static fn(): array => self::publicItemSchema()
+		);
+		$routes->add( '/catalog/products/' . self::ID . '/offers', array( $this->endpoint( 'GET', 'productOffers', Access::Open, null, 'A product\'s offers for sale, with its variations\'' ) ), static fn(): array => self::publicOffersSchema() );
 		$routes->add(
 			'/catalog/categories',
 			array( $this->endpoint( 'GET', 'categories', Access::Open, null, 'One level of the product categories', self::categoryListing()->args() + self::categoryArgs(), false, 'category' ) ),
@@ -260,6 +268,39 @@ final class CatalogRoutes implements RouteProvider {
 	}
 
 	/**
+	 * GET /catalog/offers?store=: a store's products for sale (CTL-15).
+	 *
+	 * @param WP_REST_Request $request Request.
+	 */
+	public function storeOffers( WP_REST_Request $request ): WP_REST_Response|WP_Error {
+		return $this->guard(
+			function () use ( $request ): WP_REST_Response {
+				$params = $request->get_params();
+				$list   = self::storeOffersListing()->parse( $params + array( 'order' => 'price' === ( $params['orderby'] ?? 'id' ) ? 'asc' : 'desc' ) );
+
+				return Page::response( $this->offers->ofStore( (string) $request->get_param( 'store' ), $list ), $list, static fn( array $row ): array => $row['offer'] );
+			}
+		);
+	}
+
+	/**
+	 * GET /catalog/products/{id}/offers (CTL-15).
+	 *
+	 * @param WP_REST_Request $request Request.
+	 */
+	public function productOffers( WP_REST_Request $request ): WP_REST_Response|WP_Error {
+		return $this->guard(
+			function () use ( $request ): WP_REST_Response {
+				$result   = $this->offers->ofProduct( self::id( $request ) );
+				$response = new WP_REST_Response( array( 'items' => $result['offers'] ) );
+				$response->header( 'ETag', ETag::forVersion( $result['version'] ) );
+
+				return $response;
+			}
+		);
+	}
+
+	/**
 	 * GET /me/media.
 	 *
 	 * @param WP_REST_Request $request Request.
@@ -406,6 +447,38 @@ final class CatalogRoutes implements RouteProvider {
 	 */
 	private static function categoryListing(): ListDefinition {
 		return new ListDefinition( array( 'name' => 'string' ), array(), 100, 100 );
+	}
+
+	/**
+	 * A store's products for sale: newest first, or by their lowest price.
+	 */
+	private static function storeOffersListing(): ListDefinition {
+		return new ListDefinition(
+			array(
+				'id'    => 'int',
+				'price' => 'string',
+			),
+			array(),
+			24,
+			100
+		);
+	}
+
+	/**
+	 * The store a public list is for.
+	 *
+	 * @return array<string, array<string, mixed>>
+	 */
+	private static function storeArg(): array {
+		return array(
+			'store' => array(
+				'type'        => 'string',
+				'minLength'   => 1,
+				'maxLength'   => 191,
+				'required'    => true,
+				'description' => 'The store\'s slug or ID. 5b opens the list to the whole catalog.',
+			),
+		);
 	}
 
 	/**
@@ -801,6 +874,76 @@ final class CatalogRoutes implements RouteProvider {
 		}
 
 		return $item;
+	}
+
+	/**
+	 * Schema of a product as buyers see it in a list.
+	 *
+	 * @return array<string, mixed>
+	 */
+	private static function publicItemSchema(): array {
+		$nullable = array( 'type' => array( 'string', 'null' ) );
+
+		return Schema::object(
+			array(
+				'id'              => array(
+					'type'        => 'integer',
+					'description' => 'The WooCommerce product ID.',
+				),
+				'type'            => array( 'type' => 'string' ),
+				'name'            => array( 'type' => 'string' ),
+				'url'             => array( 'type' => 'string' ),
+				'image'           => array(
+					'type'        => array( 'object', 'null' ),
+					'description' => 'id, url, thumbnail and alt.',
+				),
+				'offer_id'        => array( 'type' => 'integer' ),
+				'store'           => array(
+					'type'        => array( 'object', 'null' ),
+					'description' => 'The store\'s name and url; null for the marketplace\'s own products.',
+				),
+				'effective_price' => $nullable,
+				'min_price'       => $nullable,
+				'max_price'       => $nullable,
+				'stock_status'    => array( 'type' => 'string' ),
+			)
+		);
+	}
+
+	/**
+	 * Schema of a product's offers.
+	 *
+	 * @return array<string, mixed>
+	 */
+	private static function publicOffersSchema(): array {
+		$nullable = array( 'type' => array( 'string', 'null' ) );
+
+		return Schema::object(
+			array(
+				'items' => array(
+					'type'  => 'array',
+					'items' => Schema::object(
+						array(
+							'offer_id'        => array( 'type' => 'integer' ),
+							'vendor_id'       => array(
+								'type'        => 'integer',
+								'description' => '0 for the marketplace.',
+							),
+							'store'           => array( 'type' => array( 'object', 'null' ) ),
+							'effective_price' => $nullable,
+							'min_price'       => $nullable,
+							'max_price'       => $nullable,
+							'stock_status'    => array( 'type' => 'string' ),
+							'variations'      => array(
+								'type'        => 'array',
+								'items'       => array( 'type' => 'object' ),
+								'description' => 'id, attributes, purchasable, effective_price and stock_status.',
+							),
+						)
+					),
+				),
+			)
+		);
 	}
 
 	/**

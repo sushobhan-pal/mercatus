@@ -124,6 +124,59 @@ final class AvailabilityRepository {
 	}
 
 	/**
+	 * One page of a store's purchasable products (their rows for the product as a whole), newest first or by
+	 * their lowest price, with one extra row to tell whether more follow (CTL-15). Uses `store_newest` and
+	 * `store_price`.
+	 *
+	 * @param int         $vendor_id The store's vendor.
+	 * @param ListRequest $request   Validated list request, sorted by id (the catalog product's) or price.
+	 * @return list<array<string, string|null>>
+	 */
+	public function storePage( int $vendor_id, ListRequest $request ): array {
+		$descending = 'desc' === $request->direction;
+		$by_price   = 'price' === $request->sort;
+		$where      = 'vendor_id = %d AND is_purchasable = 1 AND variation_id = 0';
+		$values     = array( $vendor_id );
+		if ( null !== $request->afterId && $by_price ) {
+			$where   .= $descending ? ' AND ( min_price < %s OR ( min_price = %s AND catalog_product_id < %d ) )' : ' AND ( min_price > %s OR ( min_price = %s AND catalog_product_id > %d ) )';
+			$values[] = (string) $request->afterValue;
+			$values[] = (string) $request->afterValue;
+			$values[] = $request->afterId;
+		} elseif ( null !== $request->afterId ) {
+			$where   .= $descending ? ' AND catalog_product_id < %d' : ' AND catalog_product_id > %d';
+			$values[] = $request->afterId;
+		}
+		$direction = $descending ? 'DESC' : 'ASC';
+		$order     = $by_price ? "min_price {$direction}, catalog_product_id {$direction}" : "catalog_product_id {$direction}";
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.NotPrepared -- fixed SQL from allow-listed parts; prepared by the helper.
+		$rows = $this->db->get_results( self::prepared( $this->db, 'SELECT ' . self::SELECT . " FROM %i WHERE {$where} ORDER BY {$order} LIMIT %d", $this->table(), ...array_merge( $values, array( $request->perPage + 1 ) ) ), ARRAY_A );
+
+		return array_map( static fn( array $row ): array => array_map( static fn( mixed $value ): ?string => null === $value ? null : (string) $value, $row ), is_array( $rows ) ? $rows : array() );
+	}
+
+	/**
+	 * What WooCommerce's product lists need for a page of products, in one query (CTL-13, CTL-16): each
+	 * product's row for the product as a whole, with its store's status and visibility read from the store
+	 * itself, so a store that closes stops selling at once.
+	 *
+	 * @param list<int> $woo_ids WooCommerce products.
+	 * @return array<int, array<string, string|null>> By WooCommerce product ID.
+	 */
+	public function storefront( array $woo_ids ): array {
+		if ( array() === $woo_ids ) {
+			return array();
+		}
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- integer IDs; prepared by the helper.
+		$rows  = $this->db->get_results( self::prepared( $this->db, 'SELECT p.woo_product_id, a.catalog_product_id, a.vendor_id, a.status, a.card, a.version, s.status AS store_status, s.visibility AS store_visibility FROM %i a JOIN %i p ON p.id = a.catalog_product_id LEFT JOIN %i s ON s.vendor_id = a.vendor_id WHERE a.variation_id = 0 AND p.woo_product_id IN (', $this->table(), $this->db->prefix . 'mercatus_catalog_products', $this->db->prefix . 'mercatus_stores' ) . self::idList( $woo_ids ) . ')', ARRAY_A );
+		$keyed = array();
+		foreach ( $rows as $row ) {
+			$keyed[ (int) $row['woo_product_id'] ] ??= array_map( static fn( mixed $value ): ?string => null === $value ? null : (string) $value, $row );
+		}
+
+		return $keyed;
+	}
+
+	/**
 	 * Products' rows for the product as a whole, by catalog product ID.
 	 *
 	 * @param list<int> $product_ids Catalog products.

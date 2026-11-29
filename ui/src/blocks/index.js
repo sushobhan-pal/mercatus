@@ -56,6 +56,14 @@ const placeholders = {
 		'Shows the store’s description, contact details and policies on store pages.',
 		'mercatus'
 	),
+	'mercatus/store-products': __(
+		'Shows the store’s products for sale on store pages, newest first or by price.',
+		'mercatus'
+	),
+	'mercatus/sold-by': __(
+		'Shows who sells the product, with a link to their store.',
+		'mercatus'
+	),
 };
 
 Object.entries( placeholders ).forEach( ( [ name, instructions ] ) => {

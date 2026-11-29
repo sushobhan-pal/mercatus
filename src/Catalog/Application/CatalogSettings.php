@@ -1,6 +1,6 @@
 <?php
 /**
- * core.catalog's settings (P-1, CTL-20).
+ * core.catalog's settings (P-1, CTL-16, CTL-20, CTL-24).
  *
  * @package Mercatus\Core
  */
@@ -14,7 +14,7 @@ use Mercatus\Core\Contracts\Settings\SettingsProvider;
 use Mercatus\Core\Contracts\Settings\SettingType;
 
 /**
- * Changed by an administrator only. Storefront settings join with increment 3.
+ * Changed by an administrator only.
  */
 final class CatalogSettings implements SettingsProvider {
 
@@ -33,11 +33,17 @@ final class CatalogSettings implements SettingsProvider {
 	 */
 	public const VENDOR_MEDIA_QUOTA_MB = 'core.catalog.vendor_media_quota_mb';
 
+	/**
+	 * Whether WooCommerce's product pages and lists show "Sold by" (CTL-16).
+	 */
+	public const SHOW_SOLD_BY = 'core.catalog.show_sold_by';
+
 	public function definitions(): array {
 		return array(
 			new SettingDefinition( self::REVIEW_NEW_PRODUCTS, SettingType::Boolean, false ),
 			new SettingDefinition( self::UPLOAD_MAX_MB, SettingType::Integer, 5, minimum: 1, maximum: 100 ),
 			new SettingDefinition( self::VENDOR_MEDIA_QUOTA_MB, SettingType::Integer, 500, minimum: 1, maximum: 1000000 ),
+			new SettingDefinition( self::SHOW_SOLD_BY, SettingType::Boolean, true ),
 		);
 	}
 }

@@ -35,6 +35,10 @@ final class CatalogSettingsForm implements SettingsForm {
 				'label' => __( 'Media space per vendor (MB)', 'mercatus' ),
 				'help'  => __( 'Counts each image with the sizes WordPress makes of it.', 'mercatus' ),
 			),
+			CatalogSettings::SHOW_SOLD_BY          => array(
+				'label' => __( 'Show “Sold by” on product pages and lists', 'mercatus' ),
+				'help'  => __( 'Names the product’s store, with a link to its page. The marketplace’s own products name the site.', 'mercatus' ),
+			),
 		);
 	}
 }

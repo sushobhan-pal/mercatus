@@ -37,8 +37,9 @@ final class CatalogHooks implements ModuleHooks {
 	 * @param CatalogStorefront $storefront Purchasability.
 	 * @param CatalogReconciler $reconciler The nightly reconciler.
 	 * @param Stores            $stores     Stores, for the marketplace's location.
+	 * @param CatalogBlocks     $blocks     The storefront's blocks.
 	 */
-	public function __construct( private SkuRule $skus, private MediaLibrary $media, private OutsideEdits $edits, private CatalogStorefront $storefront, private CatalogReconciler $reconciler, private Stores $stores ) {}
+	public function __construct( private SkuRule $skus, private MediaLibrary $media, private OutsideEdits $edits, private CatalogStorefront $storefront, private CatalogReconciler $reconciler, private Stores $stores, private CatalogBlocks $blocks ) {}
 
 	public function register(): void {
 		add_filter( 'wc_product_has_unique_sku', array( $this->skus, 'taken' ), 10, 3 );
@@ -60,6 +61,11 @@ final class CatalogHooks implements ModuleHooks {
 		add_action( 'woocommerce_restore_order_stock', array( $this->edits, 'orderStockEnds' ) );
 		add_filter( 'woocommerce_is_purchasable', array( $this->storefront, 'purchasable' ), 10, 2 );
 		add_filter( 'woocommerce_variation_is_purchasable', array( $this->storefront, 'purchasable' ), 10, 2 );
+		add_filter( 'the_posts', array( $this->storefront, 'prefetch' ) );
+		add_action( 'woocommerce_single_product_summary', array( $this->storefront, 'printSoldBy' ), 6 );
+		add_action( 'woocommerce_after_shop_loop_item_title', array( $this->storefront, 'printSoldBy' ), 7 );
+		add_filter( 'hooked_block_types', array( $this->storefront, 'hookedBlocks' ), 10, 4 );
+		add_action( 'init', array( $this->blocks, 'register' ) );
 		foreach ( self::STORE_ADDRESS as $option ) {
 			add_action( 'update_option_' . $option, array( $this->stores, 'syncMarketplaceLocation' ) );
 		}

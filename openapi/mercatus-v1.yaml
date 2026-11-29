@@ -609,6 +609,212 @@ paths:
       security: []
       x-mercatus-access: public
       x-mercatus-resource: category
+  /catalog/offers:
+    get:
+      operationId: getCatalogOffers
+      summary: "One store's products for sale, newest first or by price"
+      tags:
+        - catalog
+      parameters:
+        -
+          name: orderby
+          in: query
+          required: false
+          description: 'Sort column.'
+          schema:
+            type: string
+            enum:
+              - id
+              - price
+        -
+          name: order
+          in: query
+          required: false
+          description: 'Sort direction.'
+          schema:
+            type: string
+            enum:
+              - asc
+              - desc
+        -
+          name: per_page
+          in: query
+          required: false
+          description: 'Items per page.'
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+        -
+          name: cursor
+          in: query
+          required: false
+          description: 'Where the previous page ended (next_cursor).'
+          schema:
+            type: string
+            maxLength: 512
+        -
+          name: store
+          in: query
+          required: true
+          description: "The store's slug or ID. 5b opens the list to the whole catalog."
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 191
+      responses:
+        2XX:
+          description: Success.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - items
+                  - per_page
+                  - next_cursor
+                  - has_more
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id:
+                          type: integer
+                          description: 'The WooCommerce product ID.'
+                        type:
+                          type: string
+                        name:
+                          type: string
+                        url:
+                          type: string
+                        image:
+                          type:
+                            - object
+                            - 'null'
+                          description: 'id, url, thumbnail and alt.'
+                        offer_id:
+                          type: integer
+                        store:
+                          type:
+                            - object
+                            - 'null'
+                          description: "The store's name and url; null for the marketplace's own products."
+                        effective_price:
+                          type:
+                            - string
+                            - 'null'
+                        min_price:
+                          type:
+                            - string
+                            - 'null'
+                        max_price:
+                          type:
+                            - string
+                            - 'null'
+                        stock_status:
+                          type: string
+                      required:
+                        - id
+                        - type
+                        - name
+                        - url
+                        - image
+                        - offer_id
+                        - store
+                        - effective_price
+                        - min_price
+                        - max_price
+                        - stock_status
+                  per_page:
+                    type: integer
+                  next_cursor:
+                    type:
+                      - string
+                      - 'null'
+                  has_more:
+                    type: boolean
+        4XX:
+          $ref: '#/components/responses/Error'
+        5XX:
+          $ref: '#/components/responses/Error'
+      security: []
+      x-mercatus-access: public
+      x-mercatus-resource: offer
+  '/catalog/products/{id}/offers':
+    get:
+      operationId: getCatalogProductsIdOffers
+      summary: "A product's offers for sale, with its variations'"
+      tags:
+        - catalog
+      parameters:
+        -
+          name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: ^\d+$
+      responses:
+        2XX:
+          description: Success.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        offer_id:
+                          type: integer
+                        vendor_id:
+                          type: integer
+                          description: '0 for the marketplace.'
+                        store:
+                          type:
+                            - object
+                            - 'null'
+                        effective_price:
+                          type:
+                            - string
+                            - 'null'
+                        min_price:
+                          type:
+                            - string
+                            - 'null'
+                        max_price:
+                          type:
+                            - string
+                            - 'null'
+                        stock_status:
+                          type: string
+                        variations:
+                          type: array
+                          items:
+                            type: object
+                          description: 'id, attributes, purchasable, effective_price and stock_status.'
+                      required:
+                        - offer_id
+                        - vendor_id
+                        - store
+                        - effective_price
+                        - min_price
+                        - max_price
+                        - stock_status
+                        - variations
+                required:
+                  - items
+        4XX:
+          $ref: '#/components/responses/Error'
+        5XX:
+          $ref: '#/components/responses/Error'
+      security: []
+      x-mercatus-access: public
+      x-mercatus-resource: product
   /features:
     get:
       operationId: getFeatures
