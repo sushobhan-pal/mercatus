@@ -18,6 +18,7 @@ use Mercatus\Core\Catalog\Application\CatalogSettings;
 use Mercatus\Core\Catalog\Infrastructure\CatalogEventSubscriber;
 use Mercatus\Core\Catalog\Infrastructure\CatalogHooks;
 use Mercatus\Core\Catalog\Infrastructure\CatalogMigrations;
+use Mercatus\Core\Catalog\Infrastructure\CatalogReconcilerHealthCheck;
 use Mercatus\Core\Catalog\Infrastructure\Email\CatalogEmailSubscriber;
 use Mercatus\Core\Contracts\Module\ModuleManifest;
 use Mercatus\Core\Identity\Api\IdentityMenu;
@@ -131,6 +132,7 @@ final class CoreModules {
 					migrations: CatalogMigrations::class,
 					permissions: CatalogPermissions::class,
 					dashboardMenu: CatalogMenu::class,
+					healthChecks: array( CatalogReconcilerHealthCheck::class ),
 					settings: CatalogSettings::class,
 					hooks: CatalogHooks::class,
 					meSections: array( CatalogMeSection::class ),

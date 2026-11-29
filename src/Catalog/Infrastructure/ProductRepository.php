@@ -98,6 +98,19 @@ final class ProductRepository {
 	}
 
 	/**
+	 * Moves a product to a state whatever its version, for a change WooCommerce already made (CTL-11).
+	 *
+	 * @param int               $id     Catalog product ID.
+	 * @param string            $status New state.
+	 * @param string            $reason Reason, or ''.
+	 * @param DateTimeImmutable $now    Current time.
+	 */
+	public function moveTo( int $id, string $status, string $reason, DateTimeImmutable $now ): void {
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery -- the module's own table.
+		$this->db->query( self::prepared( $this->db, 'UPDATE %i SET status = %s, status_reason = %s, updated_at = %s, version = version + 1 WHERE id = %d', $this->table(), $status, $reason, EventPayloadSerializer::format( $now ), $id ) );
+	}
+
+	/**
 	 * Records a change to the product's content, offer, prices or stock (CTL-7), with its primary category,
 	 * if it's still at the expected version.
 	 *
@@ -146,6 +159,50 @@ final class ProductRepository {
 		$rows = $this->db->get_results( self::prepared( $this->db, 'SELECT ' . self::COLUMNS . " FROM %i WHERE {$where} ORDER BY id {$order} LIMIT %d", $this->table(), ...array_merge( $values, array( $request->perPage + 1 ) ) ), ARRAY_A );
 
 		return array_map( array( Product::class, 'fromArray' ), is_array( $rows ) ? $rows : array() );
+	}
+
+	/**
+	 * A vendor's products after an ID, in ID order, for following their store (CTL-13). Uses `owner_id`.
+	 *
+	 * @param int $vendor_id Vendor.
+	 * @param int $after     The last ID already handled.
+	 * @param int $limit     How many.
+	 * @return list<Product>
+	 */
+	public function ofVendor( int $vendor_id, int $after, int $limit ): array {
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery -- the module's own table.
+		$rows = $this->db->get_results( self::prepared( $this->db, 'SELECT ' . self::COLUMNS . " FROM %i WHERE owner_vendor_id = %d AND scope = 'vendor' AND id > %d AND status <> 'deleted' ORDER BY id LIMIT %d", $this->table(), $vendor_id, $after, $limit ), ARRAY_A );
+
+		return array_map( array( Product::class, 'fromArray' ), is_array( $rows ) ? $rows : array() );
+	}
+
+	/**
+	 * Every product after an ID, in ID order, for the reconciler's walk (CTL-12).
+	 *
+	 * @param int $after The last ID already handled.
+	 * @param int $limit How many.
+	 * @return list<Product>
+	 */
+	public function after( int $after, int $limit ): array {
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery -- the module's own table.
+		$rows = $this->db->get_results( self::prepared( $this->db, 'SELECT ' . self::COLUMNS . " FROM %i WHERE id > %d AND status <> 'deleted' ORDER BY id LIMIT %d", $this->table(), $after, $limit ), ARRAY_A );
+
+		return array_map( array( Product::class, 'fromArray' ), is_array( $rows ) ? $rows : array() );
+	}
+
+	/**
+	 * WooCommerce products after an ID that have no catalog product, for the reconciler's second walk (CTL-12,
+	 * CTL-23).
+	 *
+	 * @param int $after The last WooCommerce ID already handled.
+	 * @param int $limit How many.
+	 * @return list<int> WooCommerce product IDs.
+	 */
+	public function unadopted( int $after, int $limit ): array {
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery -- WordPress's posts against the module's own table.
+		$ids = $this->db->get_col( self::prepared( $this->db, "SELECT p.ID FROM %i p LEFT JOIN %i c ON c.woo_product_id = p.ID WHERE p.post_type = 'product' AND p.post_status NOT IN ('auto-draft', 'inherit') AND p.ID > %d AND c.id IS NULL ORDER BY p.ID LIMIT %d", $this->db->posts, $this->table(), $after, $limit ) );
+
+		return array_map( 'intval', $ids );
 	}
 
 	/**

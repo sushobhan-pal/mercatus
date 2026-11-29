@@ -12,6 +12,7 @@ namespace Mercatus\Core\Tests\Integration\Catalog;
 use Mercatus\Core\Catalog\Domain\Product;
 use Mercatus\Core\Catalog\Infrastructure\AvailabilityRepository;
 use Mercatus\Core\Catalog\Infrastructure\ProductRepository;
+use Mercatus\Core\Infrastructure\Outbox\OutboxWorker;
 use Mercatus\Core\Tests\Integration\Store\StoreTestHelpers;
 use RuntimeException;
 use WC_Product;
@@ -224,6 +225,33 @@ trait CatalogTestHelpers {
 				'post_status'    => 'inherit',
 			)
 		);
+	}
+
+	/**
+	 * Handles every event that's due, the bulk lane's included, as the outbox poller would.
+	 */
+	private static function drainOutbox(): void {
+		$worker = self::kernel()->container()->get( OutboxWorker::class );
+		$rounds = 0;
+		// Each round handles what the one before queued, such as a walk's next batch.
+		do {
+			$processed = $worker->work( 1000 )->processed;
+			++$rounds;
+		} while ( $processed > 0 && $rounds < 20 );
+	}
+
+	/**
+	 * A product's stock movements, oldest first: reason and delta.
+	 *
+	 * @param int $id WooCommerce product.
+	 * @return list<array{0: string, 1: string}>
+	 */
+	private static function movements( int $id ): array {
+		global $wpdb;
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery -- reading the journal the commands wrote.
+		$rows = $wpdb->get_results( $wpdb->prepare( 'SELECT m.reason, m.delta FROM %i m JOIN %i b ON b.id = m.balance_id JOIN %i o ON o.id = b.vendor_offer_id WHERE o.catalog_product_id = %d ORDER BY m.id', $wpdb->prefix . 'mercatus_inventory_movements', $wpdb->prefix . 'mercatus_inventory_balances', $wpdb->prefix . 'mercatus_vendor_offers', self::catalogProduct( $id )->id ), ARRAY_A );
+
+		return array_values( array_map( static fn( array $row ): array => array( (string) $row['reason'], rtrim( rtrim( (string) $row['delta'], '0' ), '.' ) ), is_array( $rows ) ? $rows : array() ) );
 	}
 
 	/**

@@ -288,6 +288,47 @@ final class Stores implements StoreDirectory {
 		return $id > 0 ? $this->cached( $id ) : null;
 	}
 
+	/**
+	 * A store and its default location by the store's ID, from the cache.
+	 *
+	 * @param int $store_id Store ID.
+	 * @return array{0: Store, 1: Location|null}|null
+	 */
+	public function byId( int $store_id ): ?array {
+		return $store_id > 0 ? $this->cached( $store_id ) : null;
+	}
+
+	/**
+	 * The marketplace's own default location (vendor 0), for the marketplace's own products (CTL-23). It's made
+	 * from WooCommerce's store address the first time it's needed.
+	 */
+	public function marketplaceLocation(): int {
+		// One indexed read, needed only when a product is adopted.
+		$id = $this->locations->defaultOf( 0 );
+
+		return 0 !== $id ? $id : (int) $this->transactions->run(
+			function (): int {
+				$now = $this->clock->now();
+				$id  = $this->locations->insertDefault( 0, $now );
+				$this->locations->updateAddress( $id, self::wooAddress(), $now );
+
+				return $id;
+			}
+		);
+	}
+
+	/**
+	 * Keeps the marketplace's location at WooCommerce's store address when that changes (CTL-23).
+	 */
+	public function syncMarketplaceLocation(): void {
+		$id       = $this->marketplaceLocation();
+		$location = $this->locations->byId( $id );
+		$address  = self::wooAddress();
+		if ( null !== $location && array_intersect_key( $location->address, $address ) !== $address ) {
+			$this->locations->updateAddress( $id, $address, $this->clock->now() );
+		}
+	}
+
 	public function summary( int $vendor_id ): ?array {
 		$id   = $this->idForVendor( $vendor_id );
 		$pair = $id > 0 ? $this->cached( $id ) : null;
@@ -525,6 +566,28 @@ final class Stores implements StoreDirectory {
 		}
 
 		return $pair;
+	}
+
+	/**
+	 * WooCommerce's store address, as a location's fields.
+	 *
+	 * @return array<string, string>
+	 */
+	private static function wooAddress(): array {
+		$country = explode( ':', (string) get_option( 'woocommerce_default_country', '' ), 2 );
+		$fields  = array(
+			'address_1' => (string) get_option( 'woocommerce_store_address', '' ),
+			'address_2' => (string) get_option( 'woocommerce_store_address_2', '' ),
+			'city'      => (string) get_option( 'woocommerce_store_city', '' ),
+			'state'     => $country[1] ?? '',
+			'postcode'  => (string) get_option( 'woocommerce_store_postcode', '' ),
+			'country'   => strtoupper( $country[0] ),
+		);
+		foreach ( StoreProfile::ADDRESS as $field => $length ) {
+			$fields[ $field ] = mb_substr( sanitize_text_field( $fields[ $field ] ), 0, $length );
+		}
+
+		return $fields;
 	}
 
 	/**

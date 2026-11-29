@@ -37,7 +37,7 @@ final class ScheduledSaleProjectionTest extends WP_UnitTestCase {
 
 		$this->assertSame( '20.000000', self::productRow( $id )['effective_price'], 'Not yet.' );
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery -- reading the outbox the command wrote.
-		$queued = $wpdb->get_results( $wpdb->prepare( 'SELECT lane, coalesce_key, available_at FROM %i WHERE event_name = %s AND aggregate_id = %s ORDER BY available_at', $wpdb->prefix . 'mercatus_events_outbox', 'catalog.offer.price_changed', (string) $id ), ARRAY_A );
+		$queued = $wpdb->get_results( $wpdb->prepare( 'SELECT lane, coalesce_key, available_at FROM %i WHERE event_name = %s AND aggregate_id = %s ORDER BY available_at', $wpdb->prefix . 'mercatus_events_outbox', 'catalog.product.refresh', (string) $id ), ARRAY_A );
 		$this->assertSame(
 			array(
 				array( 'bulk', 'offer_proj:' . self::catalogProduct( $id )->id, $starts->format( 'Y-m-d H:i:s' ) ),
@@ -63,7 +63,7 @@ final class ScheduledSaleProjectionTest extends WP_UnitTestCase {
 		// The sale's end passes.
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery -- moving the sale into the past.
 		$wpdb->update( $wpdb->prefix . 'mercatus_vendor_offers', array( 'sale_ends_at' => self::utc( '-1 minute' )->format( 'Y-m-d H:i:s.v' ) ), array( 'id' => (int) $product['offer']['id'] ) );
-		self::kernel()->container()->get( Products::class )->refreshPrices( $id );
+		self::kernel()->container()->get( Products::class )->refresh( $id );
 
 		$this->assertSame( array( '20', '20.000000' ), array( self::woo( $id )->get_price(), self::productRow( $id )['effective_price'] ) );
 	}

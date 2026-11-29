@@ -50,6 +50,16 @@ final class LocationRepository {
 	}
 
 	/**
+	 * The ID of a seller's active default location, or 0; the marketplace's own is vendor 0's (CTL-23).
+	 *
+	 * @param int $vendor_id Vendor, or 0 for the marketplace.
+	 */
+	public function defaultOf( int $vendor_id ): int {
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery -- the module's own table.
+		return (int) $this->db->get_var( self::prepared( $this->db, "SELECT id FROM %i WHERE vendor_id = %d AND is_default = 1 AND status = 'active' ORDER BY id LIMIT 1", $this->table(), $vendor_id ) );
+	}
+
+	/**
 	 * Creates a vendor's default location, with an empty address, and returns its ID.
 	 *
 	 * @param int               $vendor_id Vendor.

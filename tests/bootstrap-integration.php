@@ -52,7 +52,12 @@ tests_add_filter(
 tests_add_filter(
 	'plugins_loaded',
 	static function (): void {
+		global $wpdb;
 		\Mercatus\Core\Kernel\Kernel::activate();
+		// Activation queues the catalog's first reconciler walk (CTL-23). Tests start their own walks.
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery -- the suite's setup.
+		$wpdb->query( $wpdb->prepare( 'DELETE FROM %i WHERE event_name = %s', $wpdb->prefix . 'mercatus_events_outbox', 'catalog.reconcile.batch' ) );
+		delete_option( 'mercatus_catalog_reconcile' );
 	},
 	5
 );

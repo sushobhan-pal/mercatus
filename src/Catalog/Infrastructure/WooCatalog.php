@@ -9,12 +9,14 @@ declare( strict_types=1 );
 
 namespace Mercatus\Core\Catalog\Infrastructure;
 
+use DateTimeImmutable;
 use Mercatus\Core\Catalog\Domain\Balance;
 use Mercatus\Core\Catalog\Domain\EffectivePriceResolver;
 use Mercatus\Core\Catalog\Domain\Prices;
 use Mercatus\Core\Catalog\Domain\Product;
 use Mercatus\Core\Shared\Clock\Clock;
 use Mercatus\Core\Shared\Errors\DomainError;
+use Mercatus\Core\Shared\Money\Decimal;
 use Throwable;
 use WC_Data_Exception;
 use WC_DateTime;
@@ -282,6 +284,148 @@ final class WooCatalog {
 
 				return array();
 			}
+		);
+	}
+
+	/**
+	 * Moves a product Mercatus started but never recorded to the trash, as the reconciler finds it (CTL-8).
+	 *
+	 * @param int $id WooCommerce product.
+	 */
+	public function trashUnfinished( int $id ): void {
+		$this->write(
+			null,
+			function () use ( $id ): array {
+				$product = wc_get_product( $id );
+				if ( $product instanceof WC_Product && 'trash' !== $product->get_status( 'edit' ) ) {
+					$product->delete( false );
+				}
+
+				return array();
+			}
+		);
+	}
+
+	/**
+	 * The product a post belongs to: a product's own ID, a variation's parent, or 0 for anything else.
+	 *
+	 * @param int $post_id Post.
+	 */
+	public function parentOf( int $post_id ): int {
+		return match ( get_post_type( $post_id ) ) {
+			'product'           => $post_id,
+			'product_variation' => (int) wp_get_post_parent_id( $post_id ),
+			default             => 0,
+		};
+	}
+
+	/**
+	 * Which of some products exist, with their status, in one query.
+	 *
+	 * @param list<int> $ids WooCommerce products.
+	 * @return array<int, string> Status by ID.
+	 */
+	public function existing( array $ids ): array {
+		global $wpdb;
+		if ( array() === $ids ) {
+			return array();
+		}
+		$list = implode( ',', array_map( 'intval', $ids ) );
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQL.NotPrepared -- integer IDs; one read per reconciler batch.
+		$rows     = $wpdb->get_results( (string) $wpdb->prepare( 'SELECT ID, post_status FROM %i WHERE ID IN (' . $list . ") AND post_type = 'product'", $wpdb->posts ), ARRAY_A );
+		$statuses = array();
+		foreach ( is_array( $rows ) ? $rows : array() as $row ) {
+			$statuses[ (int) $row['ID'] ] = (string) $row['post_status'];
+		}
+
+		return $statuses;
+	}
+
+	/**
+	 * What WooCommerce holds now, for adopting outside edits (CTL-11): the product's type, status and Mercatus
+	 * marker, its first category, a simple product's prices and stock, and each variation's.
+	 *
+	 * @param int $id WooCommerce product.
+	 * @return array{type: string, status: string, seller: int|null, created: int, category: int|null, prices: Prices, stock: array{manage_stock: bool, quantity: Decimal|null, stock_status: string, backorders: string}, variations: array<int, array{status: string, prices: Prices, stock: array{manage_stock: bool, quantity: Decimal|null, stock_status: string, backorders: string}}>}|null Null when it's gone or isn't a product.
+	 */
+	public function snapshot( int $id ): ?array {
+		$product = wc_get_product( $id );
+		if ( ! $product instanceof WC_Product || $product instanceof WC_Product_Variation ) {
+			return null;
+		}
+		$variations = array();
+		if ( $product instanceof WC_Product_Variable ) {
+			foreach ( $product->get_children() as $child_id ) {
+				$child = wc_get_product( $child_id );
+				if ( $child instanceof WC_Product_Variation ) {
+					$variations[ (int) $child_id ] = array(
+						'status' => $child->get_status( 'edit' ),
+						'prices' => self::pricesOf( $child ),
+						'stock'  => self::stockOf( $child ),
+					);
+				}
+			}
+		}
+		$seller     = $product->get_meta( self::SELLER_META, true, 'edit' );
+		$categories = array_map( 'intval', $product->get_category_ids( 'edit' ) );
+		$created    = $product->get_date_created( 'edit' );
+
+		return array(
+			'type'       => $product->get_type(),
+			'status'     => $product->get_status( 'edit' ),
+			'seller'     => is_numeric( $seller ) ? (int) $seller : null,
+			'created'    => $created instanceof WC_DateTime ? $created->getTimestamp() : 0,
+			'category'   => $categories[0] ?? null,
+			'prices'     => self::pricesOf( $product ),
+			'stock'      => self::stockOf( $product ),
+			'variations' => $variations,
+		);
+	}
+
+	/**
+	 * A product's or variation's prices as WooCommerce holds them, keeping only what Mercatus's rules accept: a
+	 * sale price lower than the regular price, and sale dates only with a sale (CTL-22).
+	 *
+	 * @param WC_Product $product Product or variation.
+	 */
+	private static function pricesOf( WC_Product $product ): Prices {
+		$price   = static fn( mixed $value ): ?Decimal => is_string( $value ) && '' !== $value && Decimal::valid( wc_format_decimal( $value, false, true ) ) ? Decimal::of( wc_format_decimal( $value, false, true ) ) : null;
+		$regular = $price( $product->get_regular_price( 'edit' ) );
+		$sale    = $price( $product->get_sale_price( 'edit' ) );
+		if ( null !== $regular && $regular->isNegative() ) {
+			$regular = null;
+		}
+		if ( null === $regular || ( null !== $sale && ( $sale->isNegative() || $sale->compare( $regular ) >= 0 ) ) ) {
+			$sale = null;
+		}
+		$time   = static fn( mixed $date ): ?DateTimeImmutable => $date instanceof WC_DateTime ? new DateTimeImmutable( '@' . $date->getTimestamp() ) : null;
+		$starts = null === $sale ? null : $time( $product->get_date_on_sale_from( 'edit' ) );
+		$ends   = null === $sale ? null : $time( $product->get_date_on_sale_to( 'edit' ) );
+		if ( null !== $starts && null !== $ends && $ends <= $starts ) {
+			$starts = null;
+			$ends   = null;
+		}
+
+		return new Prices( $regular, $sale, $starts, $ends );
+	}
+
+	/**
+	 * A product's or variation's stock as WooCommerce holds it; the quantity only while WooCommerce counts it.
+	 *
+	 * @param WC_Product $product Product or variation.
+	 * @return array{manage_stock: bool, quantity: Decimal|null, stock_status: string, backorders: string}
+	 */
+	private static function stockOf( WC_Product $product ): array {
+		$manage   = true === $product->get_manage_stock( 'edit' );
+		$quantity = $product->get_stock_quantity( 'edit' );
+		$status   = $product->get_stock_status( 'edit' );
+		$orders   = $product->get_backorders( 'edit' );
+
+		return array(
+			'manage_stock' => $manage,
+			'quantity'     => $manage && is_numeric( $quantity ) && Decimal::valid( wc_format_decimal( (string) $quantity, false, true ) ) ? Decimal::of( wc_format_decimal( (string) $quantity, false, true ) ) : null,
+			'stock_status' => in_array( $status, Balance::STOCK_STATUSES, true ) ? $status : Balance::IN_STOCK,
+			'backorders'   => in_array( $orders, Balance::BACKORDERS, true ) ? $orders : 'no',
 		);
 	}
 

@@ -147,6 +147,11 @@ final class Kernel {
 		$kernel->start();
 		$kernel->migrate();
 		self::ensurePoller();
+		/**
+		 * Mercatus was activated, its migrations applied: modules start their one-time work, such as the catalog
+		 * adopting the marketplace's existing products (CTL-23).
+		 */
+		do_action( 'mercatus_activated' );
 	}
 
 	/**

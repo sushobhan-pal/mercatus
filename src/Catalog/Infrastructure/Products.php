@@ -360,7 +360,7 @@ final class Products implements CatalogDirectory {
 				$copies[ $variation_id ] = array( 'stock' => $balance );
 			}
 		}
-		$this->woo->copy( $product->wooProductId, null, $changes[0] ?? null, $copies );
+		$this->copyOrQueue( $product, fn() => $this->woo->copy( $product->wooProductId, null, $changes[0] ?? null, $copies ) );
 		$this->changed( $product->id );
 
 		return $this->get( $product->wooProductId );
@@ -437,23 +437,69 @@ final class Products implements CatalogDirectory {
 	}
 
 	/**
-	 * Re-applies a product's copies and rebuilds its rows when a scheduled sale starts or ends (CTL-22).
+	 * Re-applies a product's price copies and rebuilds its rows: when a scheduled sale starts or ends (CTL-22),
+	 * and after an outside edit (CTL-9, CTL-11). Both queue `catalog.product.refresh`, coalesced per product.
 	 *
 	 * @param int $woo_id WooCommerce product.
 	 */
-	public function refreshPrices( int $woo_id ): void {
-		$product = $this->products->byWooId( $woo_id );
-		if ( null === $product || Product::DELETED === $product->status ) {
+	public function refresh( int $woo_id ): void {
+		$product  = $this->products->byWooId( $woo_id );
+		$snapshot = null === $product || Product::DELETED === $product->status ? null : $this->woo->snapshot( $woo_id );
+		if ( null === $product || null === $snapshot ) {
+			// A product whose WooCommerce product is gone is the reconciler's to mark (CTL-12).
 			return;
 		}
+		$simple = Product::SIMPLE === $product->type;
 		foreach ( $this->offers->forProduct( $product->id ) as $offer ) {
-			$copies = array();
+			$balances = $this->inventory->forOffer( $offer->id );
+			$copies   = array();
 			foreach ( $this->offers->variations( $offer->id ) as $variation ) {
-				$copies[ $variation->variationId ] = array( 'prices' => $variation->prices );
+				if ( isset( $snapshot['variations'][ $variation->variationId ] ) ) {
+					$copies[ $variation->variationId ] = array(
+						'prices' => $variation->prices,
+						'stock'  => self::differs( $balances[ $variation->variationId ] ?? null, $snapshot['variations'][ $variation->variationId ]['stock'] ),
+					);
+				}
 			}
-			$this->woo->copy( $woo_id, Product::SIMPLE === $product->type ? $offer->prices : null, null, $copies );
+			// Stock is written only where WooCommerce differs, so a checkout's own decrement is never overwritten.
+			$this->woo->copy( $woo_id, $simple ? $offer->prices : null, $simple ? self::differs( $balances[0] ?? null, $snapshot['stock'] ) : null, $copies );
+			if ( Product::SCOPE_VENDOR === $product->scope ) {
+				$this->woo->setStatus( $woo_id, WooStatus::for( $product->status, $offer->status, $this->storeOpen( $offer->vendorId ) ) );
+			}
 		}
 		$this->runner->rebuild( $this->projector, $product->id );
+	}
+
+	/**
+	 * Whether buyers may buy a product, or one of its variations, now (CTL-13): its state, its offer, and its
+	 * store's, read from the cache, so a store that closes stops selling at once. Null when the product isn't
+	 * the catalog's.
+	 *
+	 * @param int $woo_id       WooCommerce product.
+	 * @param int $variation_id Variation, or 0.
+	 */
+	public function sellable( int $woo_id, int $variation_id ): ?bool {
+		if ( 0 === $this->productId( $woo_id ) ) {
+			return null;
+		}
+		try {
+			$bundle = $this->bundle( $woo_id );
+		} catch ( DomainError ) {
+			return null;
+		}
+		if ( ! WooStatus::visible( $bundle['product']->status, $bundle['offer']->status, $this->storeOpen( $bundle['offer']->vendorId ) ) ) {
+			return false;
+		}
+		if ( 0 === $variation_id ) {
+			return true;
+		}
+		foreach ( $bundle['variations'] as $variation ) {
+			if ( $variation->variationId === $variation_id ) {
+				return $variation->isEnabled();
+			}
+		}
+
+		return null;
 	}
 
 	/**
@@ -536,7 +582,7 @@ final class Products implements CatalogDirectory {
 				$this->runner->rebuild( $this->projector, $product->id, false );
 			}
 		);
-		$this->woo->setStatus( $product->wooProductId, WooStatus::for( $next, $offer_status, $this->storeOpen( $offer->vendorId ) ) );
+		$this->copyOrQueue( $product, fn() => $this->woo->setStatus( $product->wooProductId, WooStatus::for( $next, $offer_status, $this->storeOpen( $offer->vendorId ) ) ) );
 		$this->changed( $product->id );
 
 		return $this->full( $this->bundle( $id ) );
@@ -882,7 +928,7 @@ final class Products implements CatalogDirectory {
 			}
 		}
 		foreach ( $times as $at ) {
-			$this->events->publish( 'catalog.offer.price_changed', 'product', $woo_id, 0, array( 'product_id' => $woo_id ), 1, EventLane::Bulk, 'offer_proj:' . $product_id, $at );
+			$this->events->publish( 'catalog.product.refresh', 'product', $woo_id, 0, array( 'product_id' => $woo_id ), 1, EventLane::Bulk, 'offer_proj:' . $product_id, $at );
 		}
 	}
 
@@ -939,6 +985,39 @@ final class Products implements CatalogDirectory {
 		$pair = Product::MARKETPLACE === $vendor_id ? null : $this->stores->ofVendor( $vendor_id );
 
 		return Product::MARKETPLACE === $vendor_id || ( null !== $pair && $pair[0]->isListed() );
+	}
+
+	/**
+	 * Writes WooCommerce's copy after Mercatus committed (CTL-27). A failed write doesn't undo the command: the
+	 * copy is re-applied on the bulk lane.
+	 *
+	 * @param Product  $product Catalog product.
+	 * @param callable $write   The copy's write.
+	 */
+	private function copyOrQueue( Product $product, callable $write ): void {
+		try {
+			$write();
+		} catch ( Throwable ) {
+			$this->transactions->run(
+				fn() => $this->events->publish( 'catalog.product.refresh', 'product', $product->wooProductId, 0, array( 'product_id' => $product->wooProductId ), 1, EventLane::Bulk, 'offer_proj:' . $product->id )
+			);
+		}
+	}
+
+	/**
+	 * A balance to copy when WooCommerce holds something else, or null.
+	 *
+	 * @param Balance|null         $balance Mercatus's balance.
+	 * @param array<string, mixed> $stock   WooCommerce's stock now.
+	 */
+	private static function differs( ?Balance $balance, array $stock ): ?Balance {
+		if ( null === $balance ) {
+			return null;
+		}
+		$same = $balance->manageStock === $stock['manage_stock'] && $balance->stockStatus === $stock['stock_status'] && $balance->backorders === $stock['backorders']
+			&& ( ! $balance->manageStock || ( $stock['quantity'] instanceof Decimal && $stock['quantity']->equals( $balance->quantity ) ) );
+
+		return $same ? null : $balance;
 	}
 
 	/**

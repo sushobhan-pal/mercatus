@@ -1,6 +1,6 @@
 <?php
 /**
- * core.catalog's bulk-lane work (API-3, CTL-22).
+ * core.catalog's bulk-lane work and the store events it follows (API-3, CTL-9, CTL-12, CTL-13, CTL-22).
  *
  * @package Mercatus\Core
  */
@@ -13,26 +13,34 @@ use Mercatus\Core\Contracts\Events\EventSubscriber;
 use Mercatus\Core\Shared\Events\DomainEvent;
 
 /**
- * When a scheduled sale starts or ends, the delayed event published with the prices arrives, and the product's
- * WooCommerce price and projection rows follow.
+ * A product's refresh (a scheduled sale's start or end, or an outside edit) re-applies its copies and rebuilds
+ * its rows; a store's change walks its vendor's products; the reconciler's batches continue its walks.
  */
 final class CatalogEventSubscriber implements EventSubscriber {
 
 	/**
 	 * Creates the subscriber.
 	 *
-	 * @param Products $products Products.
+	 * @param Products          $products   Products.
+	 * @param StoreFollowing    $following  Products following their store.
+	 * @param CatalogReconciler $reconciler The reconciler.
 	 */
-	public function __construct( private Products $products ) {}
+	public function __construct( private Products $products, private StoreFollowing $following, private CatalogReconciler $reconciler ) {}
 
 	public function subscribedEvents(): array {
-		return array( 'catalog.offer.price_changed' );
+		return array( 'catalog.product.refresh', 'catalog.store.follow', 'catalog.reconcile.batch', 'store.store.visibility_changed', 'store.store.status_changed', 'store.store.updated' );
 	}
 
 	public function handle( DomainEvent $event ): void {
-		$product_id = $event->payload['product_id'] ?? null;
-		if ( is_int( $product_id ) ) {
-			$this->products->refreshPrices( $product_id );
-		}
+		$payload = $event->payload;
+		$int     = static fn( string $key ): int => is_int( $payload[ $key ] ?? null ) ? $payload[ $key ] : 0;
+		match ( $event->name ) {
+			'catalog.product.refresh' => $this->products->refresh( $int( 'product_id' ) ),
+			'catalog.store.follow'    => $this->following->batch( $int( 'vendor_id' ), $int( 'after' ) ),
+			'catalog.reconcile.batch' => $this->reconciler->batch( is_string( $payload['walk'] ?? null ) ? $payload['walk'] : 'products', $int( 'after' ) ),
+			// Cards carry the store's name and link (CTL-9); its logo and banner don't reach them.
+			'store.store.updated'     => array() !== array_intersect( (array) ( $payload['fields'] ?? array() ), array( 'name', 'slug' ) ) ? $this->following->queue( $int( 'store_id' ) ) : null,
+			default                   => $this->following->queue( $int( 'store_id' ) ),
+		};
 	}
 }
