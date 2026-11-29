@@ -455,6 +455,44 @@ Routes follow API-1 through the route pipeline (IDN-21). A product's `{id}` is i
     - `MediaOwnershipQuotaTest`, `MediaCrossVendorDeleteTest` and `MediaEndpointContractTest`, a media resource in `IdorActorMatrixTest`, the media case in `CatalogPolicyTest`, a multipart case in `OpenApiGeneratorTest`, and Vitest for the Media screen and the image fields.
   - **Not yet (increment 3):** adopting outside edits, the reconciler, products following store changes, the storefront's block and public catalog reads, "Sold by", translations, the seeder, the ceilings and the end-to-end specs.
 
+- **CTL-29 Storefront and sync (increment 3).**
+  - **Outside edits (CTL-11):**
+    - Hooks: WooCommerce's product and variation saves, stock changes, status changes (a new post's excepted), and deletions. Adoption waits for a WooCommerce save to end (`woocommerce_before_product_object_save` and `_after_`), since its hooks fire before the product's type and meta are stored.
+    - Between `woocommerce_can_reduce_order_stock` (or `_restore_`) and `woocommerce_reduce_order_stock` (or `_restore_`), stock movements are `order`; otherwise `outside`. Only differences are recorded.
+    - Status: publishing approves and publishes (a pending product gets its approval email), trashing trashes, a restored product comes back as a draft with its offer paused, and a vendor's product leaving `publish` is taken down. The marketplace's own products keep the status their administrators chose.
+    - The adapter's "Mercatus is writing" flag is process-wide, so a second kernel in one request, as a test suite's activation leaves, never adopts Mercatus's own writes.
+  - **One refresh event:** `catalog.product.refresh`, coalesced on `offer_proj:{id}`, rebuilds a product's rows after an outside edit and at a sale's start or end. It re-applies the price copies, a vendor's product's status, and stock only where WooCommerce differs, so it never overwrites a checkout's own decrement. A WooCommerce copy that fails after a command committed (CTL-27) queues it instead of failing the request.
+  - **The marketplace's own products (CTL-23):**
+    - A new one is adopted on the bulk lane (`catalog.product.adopt`), once a multilingual plugin has had the chance to link it as a translation.
+    - Their location is vendor 0's default location, made from WooCommerce's store address and kept in step with it (`Stores::marketplaceLocation()`).
+    - The SKU rule still reads their SKUs from WooCommerce, which holds them before the walk adopts them.
+  - **Reconciler (CTL-12):**
+    - Nightly, through one Action Scheduler cron action at 03:00. The kernel now fires `mercatus_activated` after activation's migrations; the catalog schedules the action then and starts the first walk, which adopts the marketplace's existing products.
+    - Two walks of 100 at a time on the bulk lane: the catalog's products (adopted with `reconcile` movements, rows rebuilt, a missing WooCommerce product marked `deleted`), then WooCommerce's products the catalog doesn't know (an unrecorded Mercatus product older than ten minutes is trashed; the rest are adopted).
+    - The `catalog.reconciler` health check reads the last run's report, and warns when none finished in two days.
+  - **Products follow their store (CTL-13):** a store's visibility or status change, or a new name or slug, queues `catalog.store.follow`, coalesced per vendor, so a newer change restarts the walk. Batches of 100 of the vendor's products (index `owner_id`, migration 0009) get their WooCommerce status and rows. The purchasability check reads the store itself, so sales stop at once.
+  - **Public reads (CTL-15):**
+    - `GET /catalog/offers?store=` lists newest first by catalog ID, or by the lowest price (indexes `store_newest` and `store_price`, migration 0010). `GET /catalog/products/{id}/offers` is 404 when buyers may not see the product.
+    - Buyers see no stock counts, SKUs or states.
+    - A store's pages are cached under its vendor's revision (`catalog-vendor:{id}`). The projector bumps it when it writes rows and again once the command has committed, since there's no after-commit hook.
+  - **Storefront:**
+    - `mercatus/store-products` sits between the store header and its details, sortable and paged.
+    - "Sold by" (CTL-16): `woocommerce_single_product_summary` (6) and `woocommerce_after_shop_loop_item_title` (7) in classic themes; in block themes, `hooked_block_types` places `mercatus/sold-by` after `core/post-title` in WooCommerce's product templates only.
+    - A list's products load together on `the_posts`: one query joining their rows with their stores' status, then the cache under each product's revision. A row from the cache reads its store's openness from the store; a remembered row is checked against its revision, and the query's store status answers only once.
+  - **Translations (CTL-25):**
+    - The `Multilingual` adapter gains product methods, through WPML's documented hooks and Polylang's functions. `GET` and `PATCH /me/products/{id}` carry `language` and `translations`.
+    - Mercatus creates a translation through WooCommerce CRUD, marked `_mercatus_original` with its variations, and links it through the plugin. After every change it copies the shared content, copies and status to each translation, making or removing variations to match.
+    - A translation's ID stands for its family's catalog product everywhere: the commands, the storefront (a second query for translated pages) and the SKU rule (translations share the SKU).
+    - Edits on a translation, and orders of it, are adopted into the family's offer and stock.
+    - Cards carry `i18n` names and links, and buyers' lists use the visitor's language.
+  - **Seeder and ceilings (§9):**
+    - The step makes what §9 lists: categories three levels deep, and vendor n gets a share proportional to 1/n.
+    - Ceilings, fixed against the 1% data set: a store's page and a product's offers 0 warm and 1 cold; a vendor's list 1; the moderators' 2, since they read the products and then their rows; a product save 55, its 49 queries including WooCommerce's CRUD on Mercatus's behalf; a WooCommerce product list with "Sold by" 0 warm and 1 cold; a reconciler batch of 100 at 1,100.
+    - The gate now counts only queries from Mercatus's own code, not a scenario's, and drops its query log between timing runs.
+  - **End to end:** `catalog.spec.js` follows §8. After the suspension, adding to the cart is refused at once, and the product's page goes once the walk has run, which the spec starts through `/wp-cron.php`. The e2e site turns off WooCommerce's "coming soon" mode.
+  - **Fixed on the way:** uploads load wp-admin's file includes, which REST requests don't, and the variation fields have readable labels.
+  - **Tests:** `OutsideEditAdoptionTest`, `MarketplaceProductAdoptionTest`, `ProjectionDriftReconcilerTest`, `ProductVisibilityFollowsStoreTest`, `CatalogOffersEndpointTest`, `SoldByLineTest`, the catalog reads in `StorefrontEdgeCacheHeaderTest`, `VendorProductTranslationTest` and `MultilingualProductTest` (with WPML and with Polylang, through fakes of their APIs), `CatalogSeedStepTest`, `CatalogScenarios`, `catalog.spec.js`, and Vitest for the language switcher.
+
 ## 11. Open questions
 None. All eight were answered on 2026-11-11 and are recorded as CTL-19 to CTL-26.
 
