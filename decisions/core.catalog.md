@@ -1,6 +1,6 @@
 # `core.catalog` — Decision File
 
-**Status:** Approved (2026-11-11)
+**Status:** Implemented for 5a (2026-11-30). Approved 2026-11-11.
 **Phase / position:** Phase 3, module 5a in ROAD-3 (products). Before module 5b (discovery) starts, this file gains its sections and open questions, approved the same way.
 **Branch:** `core.catalog`
 **Depends on:** `core.store` (module 4)
@@ -492,6 +492,7 @@ Routes follow API-1 through the route pipeline (IDN-21). A product's `{id}` is i
   - **End to end:** `catalog.spec.js` follows §8. After the suspension, adding to the cart is refused at once, and the product's page goes once the walk has run, which the spec starts through `/wp-cron.php`. The e2e site turns off WooCommerce's "coming soon" mode.
   - **Fixed on the way:** uploads load wp-admin's file includes, which REST requests don't, and the variation fields have readable labels.
   - **Tests:** `OutsideEditAdoptionTest`, `MarketplaceProductAdoptionTest`, `ProjectionDriftReconcilerTest`, `ProductVisibilityFollowsStoreTest`, `CatalogOffersEndpointTest`, `SoldByLineTest`, the catalog reads in `StorefrontEdgeCacheHeaderTest`, `VendorProductTranslationTest` and `MultilingualProductTest` (with WPML and with Polylang, through fakes of their APIs), `CatalogSeedStepTest`, `CatalogScenarios`, `catalog.spec.js`, and Vitest for the language switcher.
+  - **Verified:** CI passes on the latest versions, the minimum and the next PHP, with the end-to-end specs on the latest. Locally, the end-to-end specs also pass on WordPress 6.6 with WooCommerce 9.2, and the scale gate on a 1% data set.
 
 ## 11. Open questions
 None. All eight were answered on 2026-11-11 and are recorded as CTL-19 to CTL-26.

@@ -132,9 +132,11 @@ test.describe( 'Products', () => {
 		await visitor
 			.getByRole( 'button', { name: 'Add to cart', exact: true } )
 			.click();
-		await expect(
-			visitor.getByText( 'Sorry, this product cannot be purchased.' )
-		).toBeVisible();
+		// WooCommerce words it differently by version; either way, nothing of the store's stays in the cart.
+		const cart = await (
+			await visitor.request.get( '/wp-json/wc/store/v1/cart' )
+		).json();
+		expect( cart.items ).toEqual( [] );
 		expect( ( await visitor.goto( storeUrl ) ).status() ).toBe( 404 );
 
 		// ...and once the bulk lane has run, the product's page is hidden too. The site's WP-Cron doesn't run
