@@ -103,6 +103,7 @@ export function valuesOf( product ) {
 		categories: product.categories ?? [],
 		tags: product.tags ?? [],
 		images: product.images ?? [],
+		translations: product.translations ?? null,
 		attributes: ( product.attributes ?? [] ).map(
 			( { name, values } ) => ( { name, values } )
 		),
@@ -166,6 +167,27 @@ export function changesBetween( before, after ) {
 		JSON.stringify( imageIds( before.images ) )
 	) {
 		changes.images = imageIds( after.images );
+	}
+	const translations = Object.fromEntries(
+		Object.entries( after.translations ?? {} )
+			.filter(
+				( [ language, text ] ) =>
+					JSON.stringify( text ) !==
+					JSON.stringify( before.translations?.[ language ] )
+			)
+			.map( ( [ language, text ] ) => [
+				language,
+				{
+					name: text.name,
+					short_description: text.short_description,
+					description: text.description,
+					slug: text.slug,
+					variations: text.variations,
+				},
+			] )
+	);
+	if ( Object.keys( translations ).length > 0 ) {
+		changes.translations = translations;
 	}
 	if (
 		JSON.stringify( after.attributes ) !==
@@ -245,6 +267,14 @@ export default function ProductForm( { product, type, onSave, error, usage } ) {
 	const [ busy, setBusy ] = useState( false );
 	// What the image picker is choosing: 'images', or a variation's index.
 	const [ picking, setPicking ] = useState( null );
+	const languages = Object.keys( values.translations ?? {} );
+	const [ language, setLanguage ] = useState( languages[ 0 ] ?? '' );
+	const translation = values.translations?.[ language ];
+	const translate = ( change ) =>
+		set( 'translations', {
+			...values.translations,
+			[ language ]: { ...translation, ...change },
+		} );
 	const changes = changesBetween( before, values );
 	const set = ( field, value ) =>
 		setValues( { ...values, [ field ]: value } );
@@ -687,6 +717,104 @@ export default function ProductForm( { product, type, onSave, error, usage } ) {
 						) ) }
 					</tbody>
 				</table>
+			) }
+			{ translation && (
+				<fieldset className="mercatus-fieldset">
+					<legend>{ __( 'Translations', 'mercatus' ) }</legend>
+					<p className="mercatus-muted">
+						{ __(
+							'Prices, stock, SKU and images are shared with every language.',
+							'mercatus'
+						) }
+					</p>
+					<SelectControl
+						label={ __( 'Language', 'mercatus' ) }
+						value={ language }
+						options={ languages.map( ( code ) => ( {
+							value: code,
+							label: code.toUpperCase(),
+						} ) ) }
+						onChange={ setLanguage }
+						__nextHasNoMarginBottom
+						__next40pxDefaultSize
+					/>
+					<TextControl
+						label={ __( 'Translated name', 'mercatus' ) }
+						value={ translation.name }
+						onChange={ ( name ) => translate( { name } ) }
+						__nextHasNoMarginBottom
+						__next40pxDefaultSize
+					/>
+					<TextareaControl
+						label={ __(
+							'Translated short description',
+							'mercatus'
+						) }
+						value={ translation.short_description }
+						onChange={ ( text ) =>
+							translate( { short_description: text } )
+						}
+						__nextHasNoMarginBottom
+					/>
+					<TextareaControl
+						label={ __( 'Translated description', 'mercatus' ) }
+						value={ translation.description }
+						onChange={ ( description ) =>
+							translate( { description } )
+						}
+						__nextHasNoMarginBottom
+					/>
+					<TextControl
+						label={ __( 'Translated address', 'mercatus' ) }
+						help={ __(
+							'The last part of the translated page’s address.',
+							'mercatus'
+						) }
+						value={ translation.slug }
+						onChange={ ( slug ) => translate( { slug } ) }
+						__nextHasNoMarginBottom
+						__next40pxDefaultSize
+					/>
+					{ values.variations
+						.filter( ( variation ) => variation.id )
+						.map( ( variation ) => {
+							const own = ( translation.variations ?? [] ).find(
+								( item ) => item.id === variation.id
+							);
+
+							return (
+								<TextControl
+									key={ variation.id }
+									label={ sprintf(
+										/* translators: %s: the variation's attribute values. */
+										__( 'Description of %s', 'mercatus' ),
+										Object.values(
+											variation.attributes
+										).join( ', ' )
+									) }
+									value={ own?.description ?? '' }
+									onChange={ ( description ) =>
+										translate( {
+											variations: [
+												...(
+													translation.variations ?? []
+												).filter(
+													( item ) =>
+														item.id !== variation.id
+												),
+												{
+													id: variation.id,
+													description,
+												},
+											],
+										} )
+									}
+									__nextHasNoMarginBottom
+									__next40pxDefaultSize
+								/>
+							);
+						} ) }
+				</fieldset>
 			) }
 			{ picking === 'images' && (
 				<MediaPicker

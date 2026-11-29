@@ -10,6 +10,7 @@ declare( strict_types=1 );
 namespace Mercatus\Core\Tests\Integration\Catalog;
 
 use Mercatus\Core\Catalog\Infrastructure\CatalogReconciler;
+use Mercatus\Core\Catalog\Infrastructure\ProductRepository;
 use WC_Product_Simple;
 use WC_Product_Variable;
 use WC_Product_Variation;
@@ -34,6 +35,8 @@ final class MarketplaceProductAdoptionTest extends WP_UnitTestCase {
 
 	public function testANewProductWithoutAVendorIsTheMarketplaces(): void {
 		$id = self::simpleProduct( 'Shop map', '30', 7 );
+		$this->assertNull( self::kernel()->container()->get( ProductRepository::class )->byWooId( $id ), 'Adopted on the bulk lane, once a multilingual plugin could link it.' );
+		self::drainOutbox();
 
 		$product = self::catalogProduct( $id );
 		$this->assertSame( array( 'marketplace', 0, 'approved' ), array( $product->scope, $product->ownerVendorId, $product->status ) );
@@ -96,6 +99,7 @@ final class MarketplaceProductAdoptionTest extends WP_UnitTestCase {
 
 	public function testTheMarketplacesLocationFollowsTheStoreAddress(): void {
 		$id = self::simpleProduct( 'Shop map', '30', 7 );
+		self::drainOutbox();
 
 		update_option( 'woocommerce_store_city', 'York' );
 
@@ -121,24 +125,20 @@ final class MarketplaceProductAdoptionTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Removes a product's catalog rows, as if it existed before Mercatus.
+	 * Drops a new product's queued adoption, as if it existed before Mercatus.
 	 *
 	 * @param int $id WooCommerce product.
 	 */
 	private static function forget( int $id ): void {
 		global $wpdb;
-		$product = self::catalogProduct( $id );
-		// phpcs:disable WordPress.DB.DirectDatabaseQuery -- making a product that predates Mercatus.
-		$offers = $wpdb->get_col( $wpdb->prepare( 'SELECT id FROM %i WHERE catalog_product_id = %d', $wpdb->prefix . 'mercatus_vendor_offers', $product->id ) );
-		foreach ( $offers as $offer ) {
-			$wpdb->delete( $wpdb->prefix . 'mercatus_inventory_balances', array( 'vendor_offer_id' => (int) $offer ) );
-			$wpdb->delete( $wpdb->prefix . 'mercatus_offer_locations', array( 'vendor_offer_id' => (int) $offer ) );
-			$wpdb->delete( $wpdb->prefix . 'mercatus_offer_availability', array( 'vendor_offer_id' => (int) $offer ) );
-		}
-		$wpdb->delete( $wpdb->prefix . 'mercatus_vendor_offers', array( 'catalog_product_id' => $product->id ) );
-		$wpdb->delete( $wpdb->prefix . 'mercatus_catalog_products', array( 'id' => $product->id ) );
-		// phpcs:enable
-		wp_cache_flush();
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery -- making a product that predates Mercatus.
+		$wpdb->delete(
+			$wpdb->prefix . 'mercatus_events_outbox',
+			array(
+				'event_name'   => 'catalog.product.adopt',
+				'aggregate_id' => (string) $id,
+			)
+		);
 	}
 
 	/**

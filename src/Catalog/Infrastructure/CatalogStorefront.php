@@ -52,8 +52,9 @@ final class CatalogStorefront {
 	 * @param Stores                 $stores       Stores, for whether a cached product's store is open.
 	 * @param SettingsReader         $settings     Settings.
 	 * @param CachePort              $cache        Cache.
+	 * @param ProductTranslations    $translations Translations, whose pages show their family's product (CTL-25).
 	 */
-	public function __construct( private Products $products, private AvailabilityRepository $availability, private Stores $stores, private SettingsReader $settings, private CachePort $cache ) {}
+	public function __construct( private Products $products, private AvailabilityRepository $availability, private Stores $stores, private SettingsReader $settings, private CachePort $cache, private ProductTranslations $translations ) {}
 
 	/**
 	 * For `the_posts`: loads a front-end list's products together.
@@ -192,7 +193,20 @@ final class CatalogStorefront {
 			}
 			$missing[] = $woo_id;
 		}
-		$rows = $this->availability->storefront( $missing );
+		$rows   = $this->availability->storefront( $missing );
+		$family = array();
+		foreach ( array() === $this->translations->languages() ? array() : array_diff( $missing, array_keys( $rows ) ) as $woo_id ) {
+			$catalog_id = $this->translations->catalogIdOf( $woo_id );
+			if ( $catalog_id > 0 ) {
+				$family[ $woo_id ] = $catalog_id;
+			}
+		}
+		$originals = $this->availability->storefrontOf( array_values( array_unique( $family ) ) );
+		foreach ( $family as $woo_id => $catalog_id ) {
+			if ( isset( $originals[ $catalog_id ] ) ) {
+				$rows[ $woo_id ] = $originals[ $catalog_id ];
+			}
+		}
 		foreach ( $missing as $woo_id ) {
 			$row = $rows[ $woo_id ] ?? array();
 			if ( array() !== $row ) {

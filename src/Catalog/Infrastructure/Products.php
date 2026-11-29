@@ -75,6 +75,7 @@ final class Products implements CatalogDirectory {
 	 * @param CachePort              $cache        Cache.
 	 * @param Stores                 $stores       Stores, for the seller's location and openness.
 	 * @param MediaRepository        $media        Uploads, for the images a product may use.
+	 * @param ProductTranslations    $translations Translations (CTL-25).
 	 */
 	public function __construct(
 		private ProductRepository $products,
@@ -94,6 +95,7 @@ final class Products implements CatalogDirectory {
 		private CachePort $cache,
 		private Stores $stores,
 		private MediaRepository $media,
+		private ProductTranslations $translations,
 	) {}
 
 	public function mine( ListRequest $request, string $search ): array {
@@ -201,8 +203,9 @@ final class Products implements CatalogDirectory {
 		}
 		$valid   = ProductInput::validate( $this->clean( $changes ), $product->type, false );
 		$content = $this->woo->read( $product->wooProductId ) ?? throw self::unknown();
-		$prices  = isset( $valid['prices'] ) && is_array( $valid['prices'] ) ? self::merge( $offer->prices, $valid['prices'] ) : null;
-		$terms   = array();
+		$this->assertLanguages( $product, $valid );
+		$prices = isset( $valid['prices'] ) && is_array( $valid['prices'] ) ? self::merge( $offer->prices, $valid['prices'] ) : null;
+		$terms  = array();
 		foreach ( $bundle['variations'] as $variation ) {
 			$terms[ $variation->variationId ] = $variation;
 		}
@@ -227,6 +230,9 @@ final class Products implements CatalogDirectory {
 		$this->assertImages( $offer->vendorId, $valid );
 		$this->assertSkus( $offer->vendorId, $product->id, (string) ( $valid['sku'] ?? '' ), $valid['variations'] ?? array() );
 		$result = $this->woo->update( $product->wooProductId, self::content( $valid ), $offer->vendorId, $prices, $specs );
+		if ( isset( $valid['translations'] ) && is_array( $valid['translations'] ) ) {
+			$this->translations->save( $product, $offer->vendorId, $valid['translations'] );
+		}
 		$fields = self::changedFields( $valid );
 		$this->transactions->run(
 			function () use ( $product, $offer, $expected, $valid, $prices, $specs, $terms, $result, $fields, $bundle ): void {
@@ -270,6 +276,7 @@ final class Products implements CatalogDirectory {
 			}
 		);
 		$this->changed( $product->id );
+		$this->syncTranslations( $product, $offer->vendorId );
 
 		return $this->get( $id );
 	}
@@ -362,6 +369,7 @@ final class Products implements CatalogDirectory {
 		}
 		$this->copyOrQueue( $product, fn() => $this->woo->copy( $product->wooProductId, null, $changes[0] ?? null, $copies ) );
 		$this->changed( $product->id );
+		$this->syncTranslations( $product, $offer->vendorId );
 
 		return $this->get( $product->wooProductId );
 	}
@@ -466,6 +474,7 @@ final class Products implements CatalogDirectory {
 			if ( Product::SCOPE_VENDOR === $product->scope ) {
 				$this->woo->setStatus( $woo_id, WooStatus::for( $product->status, $offer->status, $this->storeOpen( $offer->vendorId ) ) );
 			}
+			$this->translations->sync( $product, $offer->vendorId );
 		}
 		$this->runner->rebuild( $this->projector, $product->id );
 	}
@@ -593,6 +602,7 @@ final class Products implements CatalogDirectory {
 		);
 		$this->copyOrQueue( $product, fn() => $this->woo->setStatus( $product->wooProductId, WooStatus::for( $next, $offer_status, $this->storeOpen( $offer->vendorId ) ) ) );
 		$this->changed( $product->id );
+		$this->syncTranslations( $product, $offer->vendorId );
 
 		return $this->full( $this->bundle( $id ) );
 	}
@@ -661,7 +671,8 @@ final class Products implements CatalogDirectory {
 		if ( is_int( $id ) && $id > 0 ) {
 			return $id;
 		}
-		$id = $this->products->byWooId( $woo_id )->id ?? 0;
+		// A translation's ID stands for its family's product (CTL-3, CTL-25).
+		$id = $this->products->byWooId( $woo_id )->id ?? $this->translations->catalogIdOf( $woo_id );
 		if ( $id > 0 ) {
 			$this->cache->set( self::GROUP, $key, $id, self::TTL );
 		}
@@ -679,8 +690,15 @@ final class Products implements CatalogDirectory {
 	private function full( array $bundle ): array {
 		$content = $this->woo->read( $bundle['product']->wooProductId ) ?? throw self::unknown();
 
+		$fields = ProductSerializer::full( $bundle['product'], $bundle['offer'], $bundle['variations'], $bundle['balances'], $content, $this->clock->now() );
+		if ( array() !== $this->translations->languages() ) {
+			// CTL-25: the form's language switcher.
+			$fields['language']     = $this->translations->languageOf( $bundle['product']->wooProductId );
+			$fields['translations'] = $this->translations->read( $bundle['product'] );
+		}
+
 		return array(
-			'product' => ProductSerializer::full( $bundle['product'], $bundle['offer'], $bundle['variations'], $bundle['balances'], $content, $this->clock->now() ),
+			'product' => $fields,
 			'version' => $bundle['product']->version,
 		);
 	}
@@ -717,6 +735,7 @@ final class Products implements CatalogDirectory {
 				'tags'                             => is_array( $value ) ? array_map( array( self::class, 'plain' ), $value ) : $value,
 				'attributes'                       => is_array( $value ) ? array_map( array( self::class, 'cleanAttribute' ), $value ) : $value,
 				'variations'                       => is_array( $value ) ? array_map( array( self::class, 'cleanVariation' ), $value ) : $value,
+				'translations'                     => is_array( $value ) ? array_map( array( self::class, 'cleanTranslation' ), $value ) : $value,
 				default                            => $value,
 			};
 		}
@@ -741,6 +760,32 @@ final class Products implements CatalogDirectory {
 		}
 
 		return $attribute;
+	}
+
+	/**
+	 * A vendor's translation, its text cleaned like the original's (CTL-25, TM-28).
+	 *
+	 * @param mixed $translation Translation.
+	 */
+	private static function cleanTranslation( mixed $translation ): mixed {
+		if ( ! is_array( $translation ) ) {
+			return $translation;
+		}
+		foreach ( array( 'name', 'slug' ) as $field ) {
+			if ( array_key_exists( $field, $translation ) ) {
+				$translation[ $field ] = self::plain( $translation[ $field ] );
+			}
+		}
+		foreach ( array( 'description', 'short_description' ) as $field ) {
+			if ( is_string( $translation[ $field ] ?? null ) ) {
+				$translation[ $field ] = RichText::clean( $translation[ $field ] );
+			}
+		}
+		if ( is_array( $translation['variations'] ?? null ) ) {
+			$translation['variations'] = array_map( array( self::class, 'cleanVariation' ), $translation['variations'] );
+		}
+
+		return $translation;
 	}
 
 	/**
@@ -994,6 +1039,33 @@ final class Products implements CatalogDirectory {
 		$pair = Product::MARKETPLACE === $vendor_id ? null : $this->stores->ofVendor( $vendor_id );
 
 		return Product::MARKETPLACE === $vendor_id || ( null !== $pair && $pair[0]->isListed() );
+	}
+
+	/**
+	 * Checks that a change's translations are into the site's other languages (CTL-25).
+	 *
+	 * @param Product              $product Catalog product.
+	 * @param array<string, mixed> $valid   Valid fields.
+	 * @throws DomainError When one isn't (field translations).
+	 */
+	private function assertLanguages( Product $product, array $valid ): void {
+		if ( ! isset( $valid['translations'] ) || ! is_array( $valid['translations'] ) ) {
+			return;
+		}
+		$others = array_diff( $this->translations->languages(), array( $this->translations->languageOf( $product->wooProductId ) ) );
+		if ( array() !== array_diff( array_map( 'strval', array_keys( $valid['translations'] ) ), $others ) ) {
+			throw self::invalid( 'translations' );
+		}
+	}
+
+	/**
+	 * Brings a product's translations in step after a change, on the bulk lane if that fails (CTL-25).
+	 *
+	 * @param Product $product Catalog product.
+	 * @param int     $seller  Its seller.
+	 */
+	private function syncTranslations( Product $product, int $seller ): void {
+		$this->copyOrQueue( $product, fn() => $this->translations->sync( $product, $seller ) );
 	}
 
 	/**

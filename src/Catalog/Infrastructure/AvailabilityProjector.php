@@ -44,6 +44,7 @@ final class AvailabilityProjector implements Projector {
 	 * @param EffectivePriceResolver $resolver     Effective prices.
 	 * @param Clock                  $clock        Clock.
 	 * @param CachePort              $cache        Cache, for the stores' pages.
+	 * @param ProductTranslations    $translations Each language's name and link (CTL-25).
 	 */
 	public function __construct(
 		private ProductRepository $products,
@@ -56,6 +57,7 @@ final class AvailabilityProjector implements Projector {
 		private EffectivePriceResolver $resolver,
 		private Clock $clock,
 		private CachePort $cache,
+		private ProductTranslations $translations,
 	) {}
 
 	/**
@@ -73,6 +75,7 @@ final class AvailabilityProjector implements Projector {
 		}
 		$now  = $this->clock->now();
 		$rows = array();
+		$i18n = $this->translations->cards( $product );
 		foreach ( $this->offers->forProduct( $product->id ) as $offer ) {
 			$pair     = Product::MARKETPLACE === $offer->vendorId ? null : $this->stores->ofVendor( $offer->vendorId );
 			$open     = Product::MARKETPLACE === $offer->vendorId || ( null !== $pair && $pair[0]->isListed() );
@@ -89,7 +92,7 @@ final class AvailabilityProjector implements Projector {
 					'name' => $pair[0]->name,
 					'url'  => $this->urls->url( $pair[0]->slug ),
 				),
-			);
+			) + ( array() === $i18n ? array() : array( 'i18n' => $i18n ) );
 			$location = $pair[1] ?? null;
 			foreach ( $this->offers->locations( $offer->id ) as $location_id ) {
 				if ( Product::SIMPLE === $product->type ) {

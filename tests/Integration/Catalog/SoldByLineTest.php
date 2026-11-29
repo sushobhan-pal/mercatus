@@ -13,6 +13,7 @@ use Mercatus\Core\Catalog\Application\CatalogSettings;
 use Mercatus\Core\Catalog\Infrastructure\AvailabilityRepository;
 use Mercatus\Core\Catalog\Infrastructure\CatalogStorefront;
 use Mercatus\Core\Catalog\Infrastructure\Products;
+use Mercatus\Core\Catalog\Infrastructure\ProductTranslations;
 use Mercatus\Core\Contracts\Cache\CachePort;
 use Mercatus\Core\Contracts\Settings\SettingsReader;
 use Mercatus\Core\Store\Infrastructure\Stores;
@@ -157,7 +158,8 @@ final class SoldByLineTest extends WP_UnitTestCase {
 			$container->get( AvailabilityRepository::class ),
 			$container->get( Stores::class ),
 			$container->get( SettingsReader::class ),
-			$container->get( CachePort::class )
+			$container->get( CachePort::class ),
+			$container->get( ProductTranslations::class )
 		);
 	}
 }

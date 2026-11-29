@@ -51,7 +51,14 @@ final class ProductInput {
 	/**
 	 * Fields a change may name; `type` and `stock` only when creating.
 	 */
-	public const FIELDS = array( 'type', 'name', 'description', 'short_description', 'sku', 'virtual', 'weight', 'length', 'width', 'height', 'categories', 'tags', 'images', 'regular_price', 'sale_price', 'sale_starts_at', 'sale_ends_at', 'attributes', 'variations', 'stock' );
+	public const FIELDS = array( 'type', 'name', 'description', 'short_description', 'sku', 'virtual', 'weight', 'length', 'width', 'height', 'categories', 'tags', 'images', 'regular_price', 'sale_price', 'sale_starts_at', 'sale_ends_at', 'attributes', 'variations', 'stock', 'translations' );
+
+	/**
+	 * What a translation of its own holds (CTL-25); everything else is shared with the original.
+	 */
+	public const TRANSLATED = array( 'name', 'short_description', 'description', 'slug', 'variations' );
+
+	public const SLUG_MAX = 200;
 
 	/**
 	 * Fields a variation may name.
@@ -91,6 +98,7 @@ final class ProductInput {
 				'attributes' === $field                       => Product::VARIABLE === $type ? self::attributes( $value ) : throw self::invalid( $field ),
 				'variations' === $field                       => Product::VARIABLE === $type ? self::variations( $value, $creating ) : throw self::invalid( $field ),
 				'stock' === $field                            => $creating && Product::SIMPLE === $type ? self::stock( $value ) : throw self::invalid( $field ),
+				'translations' === $field                     => ! $creating ? self::translations( $value ) : throw self::invalid( $field ),
 				default                                       => throw self::invalid( $field ),
 			};
 		}
@@ -254,6 +262,61 @@ final class ProductInput {
 		}
 
 		return Decimal::of( is_int( $value ) ? $value : (string) $value )->toString();
+	}
+
+	/**
+	 * Translations by language (CTL-25): each with its own name, descriptions and slug, and its variations'
+	 * descriptions by the original variation's ID.
+	 *
+	 * @param mixed $value Value.
+	 * @return array<string, array<string, mixed>>
+	 * @throws DomainError When it doesn't fit (field translations).
+	 */
+	private static function translations( mixed $value ): array {
+		if ( ! is_array( $value ) || count( $value ) > 50 ) {
+			throw self::invalid( 'translations' );
+		}
+		$valid = array();
+		foreach ( $value as $language => $text ) {
+			if ( ! is_string( $language ) || 1 !== preg_match( '/^[a-z]{2,3}(?:[_-][A-Za-z0-9]{2,8})?$/', $language ) || ! is_array( $text ) || array() !== array_diff( array_keys( $text ), self::TRANSLATED ) ) {
+				throw self::invalid( 'translations' );
+			}
+			$fields = array();
+			foreach ( $text as $field => $field_value ) {
+				$fields[ $field ] = match ( $field ) {
+					'name'              => self::text( 'translations', $field_value, self::NAME_MAX, true ),
+					'short_description' => self::text( 'translations', $field_value, self::SHORT_DESCRIPTION_MAX, false ),
+					'description'       => self::text( 'translations', $field_value, self::DESCRIPTION_MAX, false ),
+					'slug'              => self::text( 'translations', $field_value, self::SLUG_MAX, false ),
+					default             => self::variationTexts( $field_value ),
+				};
+			}
+			$valid[ $language ] = $fields;
+		}
+
+		return $valid;
+	}
+
+	/**
+	 * A translation's variation descriptions, by the original variation's ID.
+	 *
+	 * @param mixed $value A list of {id, description}.
+	 * @return array<int, string>
+	 * @throws DomainError When it doesn't fit.
+	 */
+	private static function variationTexts( mixed $value ): array {
+		if ( ! is_array( $value ) || count( $value ) > self::VARIATIONS_MAX ) {
+			throw self::invalid( 'translations' );
+		}
+		$texts = array();
+		foreach ( $value as $item ) {
+			if ( ! is_array( $item ) || ! is_int( $item['id'] ?? null ) || $item['id'] < 1 ) {
+				throw self::invalid( 'translations' );
+			}
+			$texts[ $item['id'] ] = self::text( 'translations', $item['description'] ?? '', self::SHORT_DESCRIPTION_MAX, false );
+		}
+
+		return $texts;
 	}
 
 	/**

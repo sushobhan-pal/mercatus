@@ -645,6 +645,12 @@ final class CatalogRoutes implements RouteProvider {
 				'description' => 'A variable product\'s variations, the complete list: id (for an existing one), attributes, sku, description, virtual, dimensions, enabled, image_id (one of your images, or 0) and prices.',
 			),
 		);
+		if ( ! $creating ) {
+			$args['translations'] = array(
+				'type'        => 'object',
+				'description' => 'With a multilingual plugin: translations by the site\'s other languages, each with name, short_description, description, slug and variations (id and description). A new one is created and linked.',
+			);
+		}
 		foreach ( array( 'weight', 'length', 'width', 'height' ) as $dimension ) {
 			$args[ $dimension ] = array(
 				'type'        => 'string',
@@ -813,6 +819,16 @@ final class CatalogRoutes implements RouteProvider {
 				'sale_ends_at'      => $nullable,
 				'effective_price'   => $nullable,
 				'url'               => array( 'type' => 'string' ),
+				'language'          => array(
+					'type'        => 'string',
+					'required'    => false,
+					'description' => 'With a multilingual plugin: the product\'s own language.',
+				),
+				'translations'      => array(
+					'type'        => 'object',
+					'required'    => false,
+					'description' => 'With a multilingual plugin: each other language\'s translation (its id once it exists, its own text and its variations\' descriptions).',
+				),
 				'created_at'        => array( 'type' => 'string' ),
 				'updated_at'        => array( 'type' => 'string' ),
 				'version'           => array( 'type' => 'integer' ),

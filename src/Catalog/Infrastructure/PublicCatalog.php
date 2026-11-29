@@ -34,8 +34,9 @@ final class PublicCatalog implements CatalogOffers {
 	 * @param Products               $products     Products, for whether buyers may see one.
 	 * @param Stores                 $stores       Stores.
 	 * @param CachePort              $cache        Cache.
+	 * @param ProductTranslations    $translations The visitor's language (CTL-25).
 	 */
-	public function __construct( private AvailabilityRepository $availability, private Products $products, private Stores $stores, private CachePort $cache ) {}
+	public function __construct( private AvailabilityRepository $availability, private Products $products, private Stores $stores, private CachePort $cache, private ProductTranslations $translations ) {}
 
 	public function ofStore( string $store, ListRequest $request ): array {
 		$pair      = $this->stores->listedByKey( $store ) ?? throw DomainError::of( 'mercatus_store_unknown' );
@@ -48,12 +49,14 @@ final class PublicCatalog implements CatalogOffers {
 			fn(): array => $this->availability->storePage( $vendor_id, $request )
 		);
 
+		$language = $this->translations->current();
+
 		return array_map(
 			static fn( array $row ): array => array(
 				'id'      => (int) $row['catalog_product_id'],
 				'version' => (int) $row['version'],
 				'price'   => $row['min_price'],
-				'offer'   => ProductSerializer::publicItem( $row ),
+				'offer'   => ProductSerializer::publicItem( $row, $language ),
 			),
 			$rows
 		);

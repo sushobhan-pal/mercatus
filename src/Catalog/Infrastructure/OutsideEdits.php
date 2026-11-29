@@ -42,8 +42,9 @@ use Throwable;
  * not be stored yet), so adoption waits for the save to end and then runs once.
  *
  * Mercatus's own writes are never adopted back (`WooCatalog::writing()`). A WooCommerce product no vendor
- * created through Mercatus becomes the marketplace's; one Mercatus started but never recorded is left to the
- * reconciler (CTL-8, CTL-12).
+ * created through Mercatus becomes the marketplace's, on the bulk lane, once a multilingual plugin has had
+ * the chance to link it as a translation, which belongs to its original's offer instead (CTL-25); one
+ * Mercatus started but never recorded is left to the reconciler (CTL-8, CTL-12).
  */
 final class OutsideEdits {
 
@@ -80,6 +81,7 @@ final class OutsideEdits {
 	 * @param Clock                 $clock        Clock.
 	 * @param CachePort             $cache        Cache.
 	 * @param Stores                $stores       Stores: whether a vendor's is open, and the marketplace's location.
+	 * @param ProductTranslations   $translations Translations, which belong to their original's offer (CTL-25).
 	 */
 	public function __construct(
 		private ProductRepository $products,
@@ -95,6 +97,7 @@ final class OutsideEdits {
 		private Clock $clock,
 		private CachePort $cache,
 		private Stores $stores,
+		private ProductTranslations $translations,
 	) {}
 
 	/**
@@ -145,9 +148,10 @@ final class OutsideEdits {
 	 *
 	 * @param int    $post_id Product or variation.
 	 * @param string $reason  The movements' reason; '' for `outside`, or `order` during an order's stock change.
+	 * @param bool   $now     Whether a product new to the catalog is adopted now rather than on the bulk lane.
 	 * @return bool Whether anything changed.
 	 */
-	public function adopt( int $post_id, string $reason = '' ): bool {
+	public function adopt( int $post_id, string $reason = '', bool $now = false ): bool {
 		if ( $this->woo->writing() ) {
 			return false;
 		}
@@ -163,9 +167,26 @@ final class OutsideEdits {
 		}
 		$reason  = '' === $reason ? $this->reason : $reason;
 		$product = $this->products->byWooId( $woo_id );
+		$family  = null === $product ? $this->translations->catalogIdOf( $woo_id ) : 0;
+		if ( $family > 0 ) {
+			// A translation: its prices and stock are its family's offer's (CTL-25).
+			$original = $this->products->byId( $family );
+
+			return null !== $original && Product::DELETED !== $original->status && $this->apply( $original, $this->asOriginal( $woo_id, $original, $snapshot ), $reason, true );
+		}
 		if ( null === $product ) {
 			// A product Mercatus started but never recorded is the reconciler's to finish or trash (CTL-8).
-			return null === $snapshot['seller'] && in_array( $snapshot['type'], Product::TYPES, true ) && $this->adoptMarketplace( $woo_id, $snapshot );
+			if ( null !== $snapshot['seller'] || ! in_array( $snapshot['type'], Product::TYPES, true ) ) {
+				return false;
+			}
+			if ( $now || 'reconcile' === $reason ) {
+				return $this->adoptMarketplace( $woo_id, $snapshot );
+			}
+			$this->transactions->run(
+				fn() => $this->events->publish( 'catalog.product.adopt', 'product', $woo_id, 0, array( 'product_id' => $woo_id ), 1, EventLane::Bulk, 'adopt:' . $woo_id )
+			);
+
+			return false;
 		}
 
 		return Product::DELETED !== $product->status && $this->apply( $product, $snapshot, $reason );
@@ -250,8 +271,9 @@ final class OutsideEdits {
 	 * @param Product                                                                  $product  Catalog product.
 	 * @param array{status: string, prices: Prices, stock: array<string, mixed>, variations: array<int, array<string, mixed>>} $snapshot WooCommerce now.
 	 * @param string                                                                   $reason   The movements' reason.
+	 * @param bool                                                                     $translation Whether WooCommerce's side is a translation, whose status follows its original's.
 	 */
-	private function apply( Product $product, array $snapshot, string $reason ): bool {
+	private function apply( Product $product, array $snapshot, string $reason, bool $translation = false ): bool {
 		$offer = $this->offers->forProduct( $product->id )[0] ?? null;
 		if ( null === $offer ) {
 			return false;
@@ -262,7 +284,7 @@ final class OutsideEdits {
 		}
 		$balances                            = $this->inventory->forOffer( $offer->id );
 		$location                            = $this->offers->locations( $offer->id )[0] ?? 0;
-		list( $next, $offer_status, $event ) = $this->state( $product, $offer, $snapshot['status'] );
+		list( $next, $offer_status, $event ) = $translation ? array( $product->status, $offer->status, null ) : $this->state( $product, $offer, $snapshot['status'] );
 		$prices                              = Product::SIMPLE === $product->type && ! $snapshot['prices']->equals( $offer->prices ) ? $snapshot['prices'] : null;
 		$variations                          = array();
 		$stock                               = array();
@@ -283,7 +305,7 @@ final class OutsideEdits {
 				$stock[ $variation_id ] = $change;
 			}
 		}
-		foreach ( Product::VARIABLE === $product->type ? $terms : array() as $variation_id => $own ) {
+		foreach ( Product::VARIABLE === $product->type && ! $translation ? $terms : array() as $variation_id => $own ) {
 			if ( ! isset( $snapshot['variations'][ $variation_id ] ) && OfferVariation::DELETED !== $own->status ) {
 				$variations[ $variation_id ] = array( OfferVariation::DELETED, $own->prices );
 			}
@@ -351,11 +373,31 @@ final class OutsideEdits {
 		}
 		// Mercatus's rules decide a vendor's product's WooCommerce status (CTL-13).
 		$expected = WooStatus::for( $next, $offer_status, $this->storeOpen( $offer->vendorId ) );
-		if ( Product::SCOPE_VENDOR === $product->scope && $expected !== $snapshot['status'] ) {
+		if ( Product::SCOPE_VENDOR === $product->scope && ! $translation && $expected !== $snapshot['status'] ) {
 			$this->woo->setStatus( $product->wooProductId, $expected );
 		}
 
 		return $changed;
+	}
+
+	/**
+	 * A translation's snapshot in its original's terms: its variations under the original's IDs.
+	 *
+	 * @param int                                                                                                              $woo_id   The translation.
+	 * @param Product                                                                                                          $product  Its family's catalog product.
+	 * @param array{status: string, prices: Prices, stock: array<string, mixed>, variations: array<int, array<string, mixed>>} $snapshot The translation now.
+	 * @return array{status: string, prices: Prices, stock: array<string, mixed>, variations: array<int, array<string, mixed>>}
+	 */
+	private function asOriginal( int $woo_id, Product $product, array $snapshot ): array {
+		$variations = array();
+		foreach ( $this->translations->variationsOf( $woo_id, $product ) as $original => $translation ) {
+			if ( isset( $snapshot['variations'][ $translation ] ) ) {
+				$variations[ $original ] = $snapshot['variations'][ $translation ];
+			}
+		}
+		$snapshot['variations'] = $variations;
+
+		return $snapshot;
 	}
 
 	/**

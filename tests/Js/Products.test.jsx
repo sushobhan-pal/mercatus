@@ -183,6 +183,46 @@ describe( 'product form', () => {
 		expect( changes.variations[ 0 ] ).not.toHaveProperty( 'image' );
 	} );
 
+	test( 'sends only the translations that changed, each with its own text', () => {
+		const fr = {
+			id: 88,
+			name: 'Vieille carte',
+			short_description: '',
+			description: '',
+			slug: 'vieille-carte',
+			variations: [],
+		};
+		const before = valuesOf(
+			product( {
+				language: 'en',
+				translations: {
+					fr,
+					de: { ...fr, id: null, name: '', slug: '' },
+				},
+			} )
+		);
+
+		expect( changesBetween( before, before ) ).toEqual( {} );
+		const changes = changesBetween( before, {
+			...before,
+			translations: {
+				...before.translations,
+				fr: { ...fr, name: 'Très vieille carte' },
+			},
+		} );
+		expect( changes ).toEqual( {
+			translations: {
+				fr: {
+					name: 'Très vieille carte',
+					short_description: '',
+					description: '',
+					slug: 'vieille-carte',
+					variations: [],
+				},
+			},
+		} );
+	} );
+
 	test( 'adds only the combinations that are missing', () => {
 		const attributes = [
 			{ name: 'Fit', values: [ 'S', 'M' ] },
@@ -388,6 +428,50 @@ describe( 'Products screen', () => {
 		)[ 0 ];
 		expect( patch.headers ).toEqual( { 'If-Match': '"v3"' } );
 		expect( patch.data ).toEqual( { images: [ 9, 8 ] } );
+	} );
+
+	test( 'edits a translation in the language switcher', async () => {
+		apiFetch.mockImplementation( ( { path, method } ) => {
+			if ( path.startsWith( '/mercatus/v1/catalog/categories' ) ) {
+				return Promise.resolve( ok( empty() ) );
+			}
+			if ( method === 'PATCH' ) {
+				return Promise.resolve( ok( product() ) );
+			}
+			return Promise.resolve(
+				ok(
+					product( {
+						language: 'en',
+						translations: {
+							fr: {
+								id: null,
+								name: '',
+								short_description: '',
+								description: '',
+								slug: '',
+								variations: [],
+							},
+						},
+					} ),
+					{ ETag: '"v3"' }
+				)
+			);
+		} );
+		render( <Products param="41" /> );
+
+		await userEvent.type(
+			await screen.findByLabelText( 'Translated name' ),
+			'Vieille carte'
+		);
+		await userEvent.click(
+			screen.getByRole( 'button', { name: 'Save product' } )
+		);
+
+		const patch = apiFetch.mock.calls.find(
+			( [ options ] ) => options.method === 'PATCH'
+		)[ 0 ];
+		expect( patch.data.translations.fr.name ).toBe( 'Vieille carte' );
+		expect( Object.keys( patch.data ) ).toEqual( [ 'translations' ] );
 	} );
 
 	test( "saves stock with the product's ETag", async () => {

@@ -1658,6 +1658,12 @@ paths:
                       - 'null'
                   url:
                     type: string
+                  language:
+                    type: string
+                    description: "With a multilingual plugin: the product's own language."
+                  translations:
+                    type: object
+                    description: "With a multilingual plugin: each other language's translation (its id once it exists, its own text and its variations' descriptions)."
                   created_at:
                     type: string
                   updated_at:
@@ -1932,6 +1938,12 @@ paths:
                           type:
                             - string
                             - 'null'
+                        language:
+                          description: 'From a create only.'
+                          type: string
+                        translations:
+                          description: 'From a create only.'
+                          type: object
                         created_at:
                           description: 'From a create only.'
                           type: string
@@ -2207,6 +2219,12 @@ paths:
                     type:
                       - string
                       - 'null'
+                  language:
+                    description: 'From a create only.'
+                    type: string
+                  translations:
+                    description: 'From a create only.'
+                    type: object
                   created_at:
                     description: 'From a create only.'
                     type: string
@@ -2366,6 +2384,12 @@ paths:
                       - 'null'
                   url:
                     type: string
+                  language:
+                    type: string
+                    description: "With a multilingual plugin: the product's own language."
+                  translations:
+                    type: object
+                    description: "With a multilingual plugin: each other language's translation (its id once it exists, its own text and its variations' descriptions)."
                   created_at:
                     type: string
                   updated_at:
@@ -2546,6 +2570,12 @@ paths:
                       - 'null'
                   url:
                     type: string
+                  language:
+                    type: string
+                    description: "With a multilingual plugin: the product's own language."
+                  translations:
+                    type: object
+                    description: "With a multilingual plugin: each other language's translation (its id once it exists, its own text and its variations' descriptions)."
                   created_at:
                     type: string
                   updated_at:
@@ -2652,6 +2682,9 @@ paths:
                   items:
                     type: object
                   description: "A variable product's variations, the complete list: id (for an existing one), attributes, sku, description, virtual, dimensions, enabled, image_id (one of your images, or 0) and prices."
+                translations:
+                  type: object
+                  description: "With a multilingual plugin: translations by the site's other languages, each with name, short_description, description, slug and variations (id and description). A new one is created and linked."
                 weight:
                   type: string
                   description: "A decimal, or ''."
@@ -2802,6 +2835,12 @@ paths:
                       - 'null'
                   url:
                     type: string
+                  language:
+                    type: string
+                    description: "With a multilingual plugin: the product's own language."
+                  translations:
+                    type: object
+                    description: "With a multilingual plugin: each other language's translation (its id once it exists, its own text and its variations' descriptions)."
                   created_at:
                     type: string
                   updated_at:
@@ -2983,6 +3022,12 @@ paths:
                       - 'null'
                   url:
                     type: string
+                  language:
+                    type: string
+                    description: "With a multilingual plugin: the product's own language."
+                  translations:
+                    type: object
+                    description: "With a multilingual plugin: each other language's translation (its id once it exists, its own text and its variations' descriptions)."
                   created_at:
                     type: string
                   updated_at:
@@ -3164,6 +3209,12 @@ paths:
                       - 'null'
                   url:
                     type: string
+                  language:
+                    type: string
+                    description: "With a multilingual plugin: the product's own language."
+                  translations:
+                    type: object
+                    description: "With a multilingual plugin: each other language's translation (its id once it exists, its own text and its variations' descriptions)."
                   created_at:
                     type: string
                   updated_at:
@@ -3919,6 +3970,12 @@ paths:
                       - 'null'
                   url:
                     type: string
+                  language:
+                    type: string
+                    description: "With a multilingual plugin: the product's own language."
+                  translations:
+                    type: object
+                    description: "With a multilingual plugin: each other language's translation (its id once it exists, its own text and its variations' descriptions)."
                   created_at:
                     type: string
                   updated_at:
@@ -4101,6 +4158,12 @@ paths:
                       - 'null'
                   url:
                     type: string
+                  language:
+                    type: string
+                    description: "With a multilingual plugin: the product's own language."
+                  translations:
+                    type: object
+                    description: "With a multilingual plugin: each other language's translation (its id once it exists, its own text and its variations' descriptions)."
                   created_at:
                     type: string
                   updated_at:
@@ -4297,6 +4360,12 @@ paths:
                       - 'null'
                   url:
                     type: string
+                  language:
+                    type: string
+                    description: "With a multilingual plugin: the product's own language."
+                  translations:
+                    type: object
+                    description: "With a multilingual plugin: each other language's translation (its id once it exists, its own text and its variations' descriptions)."
                   created_at:
                     type: string
                   updated_at:
@@ -4493,6 +4562,12 @@ paths:
                       - 'null'
                   url:
                     type: string
+                  language:
+                    type: string
+                    description: "With a multilingual plugin: the product's own language."
+                  translations:
+                    type: object
+                    description: "With a multilingual plugin: each other language's translation (its id once it exists, its own text and its variations' descriptions)."
                   created_at:
                     type: string
                   updated_at:

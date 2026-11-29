@@ -49,7 +49,8 @@ final class SkuRule {
 		$catalog = $this->catalogProduct( $product_id );
 		$seller  = $this->woo->seller() ?? ( null === $catalog ? Product::MARKETPLACE : $catalog->ownerVendorId );
 		if ( Product::MARKETPLACE !== $seller ) {
-			return array() !== array_diff( $this->availability->productsWithSku( $seller, $sku ), array( $catalog->id ?? 0 ) );
+			// A translation shares its original's SKU (CTL-25).
+			return array() !== array_diff( $this->availability->productsWithSku( $seller, $sku ), array( $catalog->id ?? 0, $this->woo->family() ) );
 		}
 
 		return (bool) $found && $this->marketplaceUses( $sku, $product_id );

@@ -24,11 +24,12 @@ final class CatalogEventSubscriber implements EventSubscriber {
 	 * @param Products          $products   Products.
 	 * @param StoreFollowing    $following  Products following their store.
 	 * @param CatalogReconciler $reconciler The reconciler.
+	 * @param OutsideEdits      $edits      Adopting new products (CTL-23).
 	 */
-	public function __construct( private Products $products, private StoreFollowing $following, private CatalogReconciler $reconciler ) {}
+	public function __construct( private Products $products, private StoreFollowing $following, private CatalogReconciler $reconciler, private OutsideEdits $edits ) {}
 
 	public function subscribedEvents(): array {
-		return array( 'catalog.product.refresh', 'catalog.store.follow', 'catalog.reconcile.batch', 'store.store.visibility_changed', 'store.store.status_changed', 'store.store.updated' );
+		return array( 'catalog.product.refresh', 'catalog.product.adopt', 'catalog.store.follow', 'catalog.reconcile.batch', 'store.store.visibility_changed', 'store.store.status_changed', 'store.store.updated' );
 	}
 
 	public function handle( DomainEvent $event ): void {
@@ -36,6 +37,7 @@ final class CatalogEventSubscriber implements EventSubscriber {
 		$int     = static fn( string $key ): int => is_int( $payload[ $key ] ?? null ) ? $payload[ $key ] : 0;
 		match ( $event->name ) {
 			'catalog.product.refresh' => $this->products->refresh( $int( 'product_id' ) ),
+			'catalog.product.adopt'   => $this->edits->adopt( $int( 'product_id' ), '', true ),
 			'catalog.store.follow'    => $this->following->batch( $int( 'vendor_id' ), $int( 'after' ) ),
 			'catalog.reconcile.batch' => $this->reconciler->batch( is_string( $payload['walk'] ?? null ) ? $payload['walk'] : 'products', $int( 'after' ) ),
 			// Cards carry the store's name and link (CTL-9); its logo and banner don't reach them.

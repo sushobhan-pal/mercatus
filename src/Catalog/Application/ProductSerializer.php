@@ -129,18 +129,20 @@ final class ProductSerializer {
 	/**
 	 * A product as buyers see it in a list, from its row (CTL-15): no stock count, SKU or state.
 	 *
-	 * @param array<string, string|null> $row Row for the product as a whole.
+	 * @param array<string, string|null> $row      Row for the product as a whole.
+	 * @param string                     $language The visitor's language, whose name and link the card may hold (CTL-25).
 	 * @return array<string, mixed>
 	 */
-	public static function publicItem( array $row ): array {
-		$card = json_decode( (string) $row['card'], true );
-		$card = is_array( $card ) ? $card : array();
+	public static function publicItem( array $row, string $language = '' ): array {
+		$card  = json_decode( (string) $row['card'], true );
+		$card  = is_array( $card ) ? $card : array();
+		$local = is_array( $card['i18n'][ $language ] ?? null ) ? $card['i18n'][ $language ] : array();
 
 		return array(
 			'id'              => (int) ( $card['id'] ?? 0 ),
 			'type'            => (string) ( $card['type'] ?? '' ),
-			'name'            => (string) $row['name'],
-			'url'             => (string) ( $card['url'] ?? '' ),
+			'name'            => (string) ( $local['name'] ?? $row['name'] ),
+			'url'             => (string) ( $local['url'] ?? $card['url'] ?? '' ),
 			'image'           => is_array( $card['image'] ?? null ) ? $card['image'] : null,
 			'offer_id'        => (int) $row['vendor_offer_id'],
 			'store'           => is_array( $card['store'] ?? null ) ? $card['store'] : null,

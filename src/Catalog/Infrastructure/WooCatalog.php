@@ -39,6 +39,11 @@ final class WooCatalog {
 
 	public const SELLER_META = '_mercatus_seller';
 
+	/**
+	 * On a translation Mercatus made, and on its variations: the original product's or variation's ID (CTL-25).
+	 */
+	public const ORIGINAL_META = '_mercatus_original';
+
 	private const TAGS = 'product_tag';
 
 	private const CATEGORIES = 'product_cat';
@@ -46,6 +51,11 @@ final class WooCatalog {
 	private int $writing = 0;
 
 	private ?int $seller = null;
+
+	/**
+	 * The catalog product whose translation Mercatus is writing now: its SKUs are the translation's too.
+	 */
+	private int $family = 0;
 
 	/**
 	 * Terms created during the current write, for the audit log.
@@ -74,6 +84,163 @@ final class WooCatalog {
 	 */
 	public function seller(): ?int {
 		return $this->seller;
+	}
+
+	/**
+	 * The catalog product whose translation Mercatus is writing now, or 0 (CTL-25, CTL-26).
+	 */
+	public function family(): int {
+		return $this->family;
+	}
+
+	/**
+	 * Creates a product's translation with its own text; its shared content and copies come from
+	 * syncTranslation() (CTL-25).
+	 *
+	 * @param int                                   $original_id The original.
+	 * @param int                                   $catalog_id  Its catalog product.
+	 * @param int                                   $seller      Its seller, for the SKU rule.
+	 * @param array<string, mixed>                  $text        name, short_description, description and slug.
+	 * @param callable(int, string): int            $term        A term's translation, by ID and taxonomy.
+	 * @return int The translation.
+	 */
+	public function createTranslation( int $original_id, int $catalog_id, int $seller, array $text, callable $term ): int {
+		return $this->translating(
+			$catalog_id,
+			$seller,
+			function () use ( $original_id, $text, $term ): int {
+				$original = $this->product( $original_id );
+				$copy     = $original instanceof WC_Product_Variable ? new WC_Product_Variable() : new WC_Product_Simple();
+				$copy->update_meta_data( self::ORIGINAL_META, (string) $original_id );
+				self::text( $copy, $text );
+				$this->shared( $original, $copy, $term );
+				$copy->set_status( $original->get_status( 'edit' ) );
+				$id = $copy->save();
+				wp_update_post(
+					array(
+						'ID'          => $id,
+						'post_author' => (int) get_post_field( 'post_author', $original_id ),
+					)
+				);
+
+				return $id;
+			}
+		);
+	}
+
+	/**
+	 * Changes a translation's own text: its name, descriptions and slug, and its variations' descriptions.
+	 *
+	 * @param int                   $id           The translation.
+	 * @param int                   $catalog_id   Its family's catalog product.
+	 * @param int                   $seller       The seller.
+	 * @param array<string, mixed>  $text         name, short_description, description and slug, as given.
+	 * @param array<int, string>    $descriptions Descriptions by the translation's variation ID.
+	 */
+	public function updateTranslation( int $id, int $catalog_id, int $seller, array $text, array $descriptions ): void {
+		$this->translating(
+			$catalog_id,
+			$seller,
+			function () use ( $id, $text, $descriptions ): int {
+				$copy = $this->product( $id );
+				self::text( $copy, $text );
+				$copy->save();
+				foreach ( $descriptions as $variation_id => $description ) {
+					$variation = wc_get_product( $variation_id );
+					if ( $variation instanceof WC_Product_Variation && $variation->get_parent_id() === $id ) {
+						$variation->set_description( $description );
+						$variation->save();
+					}
+				}
+
+				return $id;
+			}
+		);
+	}
+
+	/**
+	 * Brings a translation in step with its original (CTL-25): the shared content (SKU, images, weight and
+	 * dimensions, categories, tags and attributes in its language), the price and stock copies, the status,
+	 * and the variations, which are made or removed to match the original's.
+	 *
+	 * @param int                        $id           The translation.
+	 * @param int                        $original_id  The original.
+	 * @param int                        $catalog_id   Their catalog product.
+	 * @param int                        $seller       The seller.
+	 * @param callable(int, string): int $term         A term's translation, by ID and taxonomy.
+	 * @param array<int, int>            $variations   The translation's variation by the original's, as known.
+	 * @param array<int, string>         $descriptions New variations' descriptions by the original's variation ID.
+	 * @return array<int, int> The translation's variation by the original's, after.
+	 */
+	public function syncTranslation( int $id, int $original_id, int $catalog_id, int $seller, callable $term, array $variations, array $descriptions = array() ): array {
+		return $this->translating(
+			$catalog_id,
+			$seller,
+			function () use ( $id, $original_id, $term, $variations, $descriptions ): array {
+				$original = $this->product( $original_id );
+				$copy     = $this->product( $id );
+				$this->shared( $original, $copy, $term );
+				$copy->set_status( $original->get_status( 'edit' ) );
+				$copy->save();
+				if ( ! $original instanceof WC_Product_Variable ) {
+					return array();
+				}
+				$map = array();
+				foreach ( $original->get_children() as $child_id ) {
+					$source = wc_get_product( $child_id );
+					if ( ! $source instanceof WC_Product_Variation ) {
+						continue;
+					}
+					$target = wc_get_product( $variations[ $child_id ] ?? 0 );
+					if ( ! $target instanceof WC_Product_Variation || $target->get_parent_id() !== $id ) {
+						$target = new WC_Product_Variation();
+						$target->set_parent_id( $id );
+						$target->update_meta_data( self::ORIGINAL_META, (string) $child_id );
+						$target->set_description( $descriptions[ $child_id ] ?? $source->get_description( 'edit' ) );
+					}
+					$this->shared( $source, $target, $term );
+					$target->set_status( $source->get_status( 'edit' ) );
+					$map[ (int) $child_id ] = $target->save();
+				}
+				foreach ( $copy->get_children() as $child_id ) {
+					$orphan = wc_get_product( $child_id );
+					if ( $orphan instanceof WC_Product && ! in_array( (int) $child_id, $map, true ) ) {
+						$orphan->delete( true );
+					}
+				}
+				WC_Product_Variable::sync( $id );
+
+				return $map;
+			}
+		);
+	}
+
+	/**
+	 * A translation's variations by the original's: from Mercatus's marker on the ones it made, or else from the
+	 * multilingual plugin's links.
+	 *
+	 * @param int                                    $id          The translation.
+	 * @param int                                    $original_id The original.
+	 * @param callable(int): array<string, int>      $linked      A variation's translations by language.
+	 * @return array<int, int>
+	 */
+	public function variationMap( int $id, int $original_id, callable $linked ): array {
+		$product = wc_get_product( $id );
+		$map     = array();
+		foreach ( $product instanceof WC_Product_Variable ? $product->get_children() : array() as $child_id ) {
+			$child    = wc_get_product( $child_id );
+			$original = $child instanceof WC_Product ? (int) $child->get_meta( self::ORIGINAL_META, true, 'edit' ) : 0;
+			foreach ( 0 === $original ? $linked( (int) $child_id ) : array() as $member ) {
+				if ( wp_get_post_parent_id( $member ) === $original_id ) {
+					$original = $member;
+				}
+			}
+			if ( $original > 0 ) {
+				$map[ $original ] = (int) $child_id;
+			}
+		}
+
+		return $map;
 	}
 
 	/**
@@ -502,6 +669,7 @@ final class WooCatalog {
 			'variations'        => $variations,
 			'status'            => $product->get_status( 'edit' ),
 			'url'               => (string) get_permalink( $product->get_id() ),
+			'slug'              => $product->get_slug( 'edit' ),
 		);
 	}
 
@@ -923,6 +1091,98 @@ final class WooCatalog {
 		}
 
 		return $product;
+	}
+
+	/**
+	 * Runs a translation's write.
+	 *
+	 * @template T
+	 * @param int           $catalog_id The family's catalog product.
+	 * @param int           $seller     The seller.
+	 * @param callable(): T $work       Work.
+	 * @return T
+	 */
+	private function translating( int $catalog_id, int $seller, callable $work ): mixed {
+		$previous     = $this->family;
+		$this->family = $catalog_id;
+		try {
+			return $this->write( $seller, $work );
+		} finally {
+			$this->family = $previous;
+		}
+	}
+
+	/**
+	 * A translation's own text.
+	 *
+	 * @param WC_Product           $product Translation.
+	 * @param array<string, mixed> $text    name, short_description, description and slug, as given.
+	 */
+	private static function text( WC_Product $product, array $text ): void {
+		foreach ( $text as $field => $value ) {
+			match ( $field ) {
+				'name'              => $product->set_name( (string) $value ),
+				'short_description' => $product->set_short_description( (string) $value ),
+				'description'       => $product->set_description( (string) $value ),
+				'slug'              => $product->set_slug( sanitize_title( (string) $value ) ),
+				default             => null,
+			};
+		}
+	}
+
+	/**
+	 * Copies what translations share from one product or variation to another (CTL-25): the SKU, images,
+	 * weight and dimensions, terms and attributes in the target's language, and the price and stock copies.
+	 *
+	 * @param WC_Product                 $from Original.
+	 * @param WC_Product                 $to   Translation.
+	 * @param callable(int, string): int $term A term's translation, by ID and taxonomy.
+	 */
+	private function shared( WC_Product $from, WC_Product $to, callable $term ): void {
+		$to->set_sku( $from->get_sku( 'edit' ) );
+		$to->set_virtual( $from->get_virtual( 'edit' ) );
+		$to->set_weight( $from->get_weight( 'edit' ) );
+		$to->set_length( $from->get_length( 'edit' ) );
+		$to->set_width( $from->get_width( 'edit' ) );
+		$to->set_height( $from->get_height( 'edit' ) );
+		$to->set_image_id( $from->get_image_id( 'edit' ) );
+		$to->set_regular_price( $from->get_regular_price( 'edit' ) );
+		$to->set_sale_price( $from->get_sale_price( 'edit' ) );
+		$starts = $from->get_date_on_sale_from( 'edit' );
+		$ends   = $from->get_date_on_sale_to( 'edit' );
+		$to->set_date_on_sale_from( $starts instanceof WC_DateTime ? (string) $starts->getTimestamp() : null );
+		$to->set_date_on_sale_to( $ends instanceof WC_DateTime ? (string) $ends->getTimestamp() : null );
+		$to->set_price( $from->get_price( 'edit' ) );
+		$to->set_manage_stock( $from->get_manage_stock( 'edit' ) );
+		$to->set_stock_quantity( $from->get_stock_quantity( 'edit' ) );
+		$to->set_backorders( $from->get_backorders( 'edit' ) );
+		$to->set_stock_status( $from->get_stock_status( 'edit' ) );
+		if ( $to instanceof WC_Product_Variation ) {
+			$attributes = array();
+			foreach ( $from->get_attributes( 'edit' ) as $name => $value ) {
+				$found = is_string( $value ) && taxonomy_exists( (string) $name ) ? get_term_by( 'slug', $value, (string) $name ) : false;
+				$other = $found instanceof WP_Term ? get_term( $term( $found->term_id, (string) $name ), (string) $name ) : null;
+
+				$attributes[ $name ] = $other instanceof WP_Term ? $other->slug : $value;
+			}
+			$to->set_attributes( $attributes );
+
+			return;
+		}
+		$to->set_gallery_image_ids( $from->get_gallery_image_ids( 'edit' ) );
+		$to->set_category_ids( array_map( static fn( mixed $id ): int => $term( (int) $id, self::CATEGORIES ), $from->get_category_ids( 'edit' ) ) );
+		$to->set_tag_ids( array_map( static fn( mixed $id ): int => $term( (int) $id, self::TAGS ), $from->get_tag_ids( 'edit' ) ) );
+		$attributes = array();
+		foreach ( $from->get_attributes( 'edit' ) as $key => $attribute ) {
+			if ( $attribute instanceof WC_Product_Attribute ) {
+				$copy = clone $attribute;
+				if ( $attribute->is_taxonomy() ) {
+					$copy->set_options( array_map( static fn( mixed $id ): int => $term( (int) $id, $attribute->get_name() ), $attribute->get_options() ) );
+				}
+				$attributes[ $key ] = $copy;
+			}
+		}
+		$to->set_attributes( $attributes );
 	}
 
 	/**

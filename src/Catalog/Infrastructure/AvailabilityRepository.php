@@ -177,6 +177,27 @@ final class AvailabilityRepository {
 	}
 
 	/**
+	 * The same as storefront(), by catalog product, for translations, whose WooCommerce IDs aren't the catalog's
+	 * (CTL-25).
+	 *
+	 * @param list<int> $product_ids Catalog products.
+	 * @return array<int, array<string, string|null>> By catalog product ID.
+	 */
+	public function storefrontOf( array $product_ids ): array {
+		if ( array() === $product_ids ) {
+			return array();
+		}
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- integer IDs; prepared by the helper.
+		$rows  = $this->db->get_results( self::prepared( $this->db, 'SELECT a.catalog_product_id, a.vendor_id, a.status, a.card, a.version, s.status AS store_status, s.visibility AS store_visibility FROM %i a LEFT JOIN %i s ON s.vendor_id = a.vendor_id WHERE a.variation_id = 0 AND a.catalog_product_id IN (', $this->table(), $this->db->prefix . 'mercatus_stores' ) . self::idList( $product_ids ) . ')', ARRAY_A );
+		$keyed = array();
+		foreach ( $rows as $row ) {
+			$keyed[ (int) $row['catalog_product_id'] ] ??= array_map( static fn( mixed $value ): ?string => null === $value ? null : (string) $value, $row );
+		}
+
+		return $keyed;
+	}
+
+	/**
 	 * Products' rows for the product as a whole, by catalog product ID.
 	 *
 	 * @param list<int> $product_ids Catalog products.
