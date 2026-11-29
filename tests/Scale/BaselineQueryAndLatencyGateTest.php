@@ -11,6 +11,7 @@ namespace Mercatus\Core\Tests\Scale;
 
 use Closure;
 use Mercatus\Core\Database\Seeders\ScaleBenchmarkSeeder;
+use Mercatus\Core\Tests\Scale\Scenarios\CatalogScenarios;
 use Mercatus\Core\Tests\Scale\Scenarios\IdentityScenarios;
 use Mercatus\Core\Tests\Scale\Scenarios\KernelScenarios;
 use Mercatus\Core\Tests\Scale\Scenarios\StoreScenarios;
@@ -50,7 +51,7 @@ final class BaselineQueryAndLatencyGateTest extends TestCase {
 	 */
 	public static function scenarios(): array {
 		$scenarios = array();
-		foreach ( array_merge( KernelScenarios::all(), IdentityScenarios::all(), VendorScenarios::all(), StoreScenarios::all() ) as $scenario ) {
+		foreach ( array_merge( KernelScenarios::all(), IdentityScenarios::all(), VendorScenarios::all(), StoreScenarios::all(), CatalogScenarios::all() ) as $scenario ) {
 			$scenarios[ $scenario->id ] = array( $scenario );
 		}
 
@@ -67,9 +68,12 @@ final class BaselineQueryAndLatencyGateTest extends TestCase {
 		( $scenario->work )();
 		$queries = self::mercatusQueries( $scenario->work );
 
+		global $wpdb;
 		$timings = array();
 		for ( $run = 0; $run < self::RUNS; $run++ ) {
-			$started = hrtime( true );
+			// Timing runs don't need the query log, which would otherwise grow with every run's call stacks.
+			$wpdb->queries = array();
+			$started       = hrtime( true );
 			( $scenario->work )();
 			$timings[] = ( hrtime( true ) - $started ) / 1e6;
 		}
@@ -79,7 +83,9 @@ final class BaselineQueryAndLatencyGateTest extends TestCase {
 	}
 
 	/**
-	 * Runs work and returns the queries that had Mercatus code on their call stack.
+	 * Runs work and returns the queries that had Mercatus's own code on their call stack: a scenario's code,
+	 * which lives in Mercatus\Core\Tests, doesn't count, so a WordPress query a scenario makes itself isn't
+	 * Mercatus's.
 	 *
 	 * @param Closure(): mixed $work Work.
 	 * @return list<string>
@@ -91,7 +97,7 @@ final class BaselineQueryAndLatencyGateTest extends TestCase {
 
 		$queries = array();
 		foreach ( array_slice( $wpdb->queries, $start ) as $query ) {
-			if ( str_contains( (string) $query[2], 'Mercatus\\' ) ) {
+			if ( 1 === preg_match( '/Mercatus\\\\Core\\\\(?!Tests\\\\)/', (string) $query[2] ) ) {
 				$queries[] = (string) $query[0];
 			}
 		}

@@ -74,6 +74,8 @@ final class MediaLibrary implements MediaDirectory {
 	) {}
 
 	public function upload( array $file ): array {
+		// wp_tempnam() and the sideload live in wp-admin's includes, which a REST request doesn't load.
+		require_once ABSPATH . 'wp-admin/includes/file.php';
 		$vendor_id = $this->vendorId();
 		$upload    = is_string( $file['tmp_name'] ?? null ) ? $file['tmp_name'] : '';
 		if ( UPLOAD_ERR_OK !== ( $file['error'] ?? null ) || '' === $upload || ! is_file( $upload ) ) {

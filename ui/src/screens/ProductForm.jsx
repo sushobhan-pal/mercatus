@@ -634,25 +634,44 @@ export default function ProductForm( { product, type, onSave, error, usage } ) {
 										variation.attributes
 									).join( ', ' ) }
 								</td>
-								{ [ 'sku', 'regular_price', 'sale_price' ].map(
-									( name ) => (
-										<td key={ name }>
-											<TextControl
-												hideLabelFromVision
-												label={ name }
-												value={ variation[ name ] }
-												onChange={ ( value ) =>
-													setVariation( index, {
-														...variation,
-														[ name ]: value,
-													} )
-												}
-												__nextHasNoMarginBottom
-												__next40pxDefaultSize
-											/>
-										</td>
-									)
-								) }
+								{ [
+									[
+										'sku',
+										/* translators: %s: the variation's attribute values, such as Large. */
+										__( 'SKU of %s', 'mercatus' ),
+									],
+									[
+										'regular_price',
+										/* translators: %s: the variation's attribute values, such as Large. */
+										__( 'Price of %s', 'mercatus' ),
+									],
+									[
+										'sale_price',
+										/* translators: %s: the variation's attribute values, such as Large. */
+										__( 'Sale price of %s', 'mercatus' ),
+									],
+								].map( ( [ name, label ] ) => (
+									<td key={ name }>
+										<TextControl
+											hideLabelFromVision
+											label={ sprintf(
+												label,
+												Object.values(
+													variation.attributes
+												).join( ', ' )
+											) }
+											value={ variation[ name ] }
+											onChange={ ( value ) =>
+												setVariation( index, {
+													...variation,
+													[ name ]: value,
+												} )
+											}
+											__nextHasNoMarginBottom
+											__next40pxDefaultSize
+										/>
+									</td>
+								) ) }
 								<td>
 									<ToggleControl
 										label={ __( 'For sale', 'mercatus' ) }

@@ -48,14 +48,18 @@ final class WooCatalog {
 
 	private const CATEGORIES = 'product_cat';
 
-	private int $writing = 0;
+	/**
+	 * How deep Mercatus's own writes are nested now. Process-wide, like the hooks that read it: a second
+	 * kernel in the same request, as a test suite's activation leaves, sees Mercatus writing too.
+	 */
+	private static int $writing = 0;
 
-	private ?int $seller = null;
+	private static ?int $seller = null;
 
 	/**
 	 * The catalog product whose translation Mercatus is writing now: its SKUs are the translation's too.
 	 */
-	private int $family = 0;
+	private static int $family = 0;
 
 	/**
 	 * Terms created during the current write, for the audit log.
@@ -76,21 +80,21 @@ final class WooCatalog {
 	 * Whether Mercatus itself is writing to WooCommerce now.
 	 */
 	public function writing(): bool {
-		return $this->writing > 0;
+		return self::$writing > 0;
 	}
 
 	/**
 	 * The seller whose SKUs the current Mercatus write is checked against, if any.
 	 */
 	public function seller(): ?int {
-		return $this->seller;
+		return self::$seller;
 	}
 
 	/**
 	 * The catalog product whose translation Mercatus is writing now, or 0 (CTL-25, CTL-26).
 	 */
 	public function family(): int {
-		return $this->family;
+		return self::$family;
 	}
 
 	/**
@@ -799,10 +803,10 @@ final class WooCatalog {
 	 * @throws DomainError When WooCommerce refuses a field.
 	 */
 	private function write( ?int $seller, callable $work ): mixed {
-		$previous     = $this->seller;
-		$this->seller = $seller ?? $previous;
-		++$this->writing;
-		if ( 1 === $this->writing ) {
+		$previous     = self::$seller;
+		self::$seller = $seller ?? $previous;
+		++self::$writing;
+		if ( 1 === self::$writing ) {
 			$this->created = array();
 		}
 		try {
@@ -811,8 +815,8 @@ final class WooCatalog {
 			$sku = 'product_invalid_sku' === $error->getErrorCode();
 			throw DomainError::of( $sku ? 'mercatus_product_sku_taken' : 'mercatus_product_invalid', array( 'field' => $sku ? 'sku' : 'product' ) );
 		} finally {
-			--$this->writing;
-			$this->seller = $previous;
+			--self::$writing;
+			self::$seller = $previous;
 		}
 		return $result;
 	}
@@ -1103,12 +1107,12 @@ final class WooCatalog {
 	 * @return T
 	 */
 	private function translating( int $catalog_id, int $seller, callable $work ): mixed {
-		$previous     = $this->family;
-		$this->family = $catalog_id;
+		$previous     = self::$family;
+		self::$family = $catalog_id;
 		try {
 			return $this->write( $seller, $work );
 		} finally {
-			$this->family = $previous;
+			self::$family = $previous;
 		}
 	}
 
