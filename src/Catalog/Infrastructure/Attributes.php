@@ -492,6 +492,7 @@ final class Attributes implements AttributeDirectory {
 				'is_filterable'   => $attribute->filterable,
 				'multiple'        => $type->multiple(),
 				'open'            => $type->open() && ! $attribute->linked(),
+				'linked'          => $attribute->linked(),
 				'values'          => array_map( static fn( AttributeValue $value ): array => AttributeSerializer::term( $value ), $first['values'] ),
 				'values_complete' => $first['total'] <= self::SCHEMA_VALUES,
 			);

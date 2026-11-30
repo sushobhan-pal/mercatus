@@ -741,6 +741,55 @@ final class WooCatalog {
 	}
 
 	/**
+	 * A variable product's variations' shared attribute terms (CTL-42), by variation. A variation open to any
+	 * value of an attribute names none of its terms.
+	 *
+	 * @param int $woo_id WooCommerce product.
+	 * @return array<int, list<int>> Term IDs by variation.
+	 */
+	public function variationTermIds( int $woo_id ): array {
+		$product = wc_get_product( $woo_id );
+		if ( ! $product instanceof WC_Product_Variable ) {
+			return array();
+		}
+		$slugs = array();
+		foreach ( $product->get_children() as $variation_id ) {
+			$variation = wc_get_product( $variation_id );
+			if ( ! $variation instanceof WC_Product_Variation ) {
+				continue;
+			}
+			foreach ( $variation->get_attributes( 'edit' ) as $taxonomy => $slug ) {
+				if ( str_starts_with( (string) $taxonomy, 'pa_' ) && is_string( $slug ) && '' !== $slug ) {
+					$slugs[ (int) $variation_id ][ (string) $taxonomy ] = $slug;
+				}
+			}
+		}
+		if ( array() === $slugs ) {
+			return array();
+		}
+		global $wpdb;
+		$taxonomies = array_values( array_unique( array_merge( ...array_map( 'array_keys', array_values( $slugs ) ) ) ) );
+		$names      = array_values( array_unique( array_merge( ...array_map( 'array_values', array_values( $slugs ) ) ) ) );
+		$query      = $wpdb->prepare( 'SELECT t.term_id, t.slug, tt.taxonomy FROM %i t JOIN %i tt ON tt.term_id = t.term_id WHERE tt.taxonomy IN (' . implode( ',', array_fill( 0, count( $taxonomies ), '%s' ) ) . ') AND t.slug IN (' . implode( ',', array_fill( 0, count( $names ), '%s' ) ) . ')', $wpdb->terms, $wpdb->term_taxonomy, ...$taxonomies, ...$names ); // phpcs:ignore WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber -- one placeholder per value, built from the lists.
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.NotPrepared -- prepared above; a read of WordPress's term tables.
+		$rows = is_string( $query ) ? $wpdb->get_results( $query, ARRAY_A ) : array();
+		$ids  = array();
+		foreach ( is_array( $rows ) ? $rows : array() as $row ) {
+			$ids[ $row['taxonomy'] . '|' . $row['slug'] ] = (int) $row['term_id'];
+		}
+		$terms = array();
+		foreach ( $slugs as $variation_id => $by_taxonomy ) {
+			foreach ( $by_taxonomy as $taxonomy => $slug ) {
+				if ( isset( $ids[ $taxonomy . '|' . $slug ] ) ) {
+					$terms[ $variation_id ][] = $ids[ $taxonomy . '|' . $slug ];
+				}
+			}
+		}
+
+		return $terms;
+	}
+
+	/**
 	 * Runs a Mercatus write, marked as Mercatus's own and checked against a seller's SKUs; the terms it creates
 	 * are collected in `$created`.
 	 *

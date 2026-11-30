@@ -39,7 +39,7 @@ final class CatalogHooks implements ModuleHooks {
 	 * @param Stores            $stores     Stores, for the marketplace's location.
 	 * @param CatalogBlocks     $blocks     The storefront's blocks.
 	 */
-	public function __construct( private SkuRule $skus, private MediaLibrary $media, private OutsideEdits $edits, private CatalogStorefront $storefront, private CatalogReconciler $reconciler, private Stores $stores, private CatalogBlocks $blocks, private CategoryIndex $categories, private SpecificationsTab $specifications ) {}
+	public function __construct( private SkuRule $skus, private MediaLibrary $media, private OutsideEdits $edits, private CatalogStorefront $storefront, private CatalogReconciler $reconciler, private Stores $stores, private CatalogBlocks $blocks, private CategoryIndex $categories, private SpecificationsTab $specifications, private VariationFilters $variations ) {}
 
 	public function register(): void {
 		add_filter( 'wc_product_has_unique_sku', array( $this->skus, 'taken' ), 10, 3 );
@@ -78,6 +78,13 @@ final class CatalogHooks implements ModuleHooks {
 		foreach ( array( 'added_term_meta', 'updated_term_meta', 'deleted_term_meta' ) as $meta ) {
 			add_action( $meta, array( $this, 'termMetaChanged' ), 10, 3 );
 		}
+		foreach ( array( 'woocommerce_attribute_added', 'woocommerce_attribute_updated', 'woocommerce_attribute_deleted' ) as $changed ) {
+			add_action( $changed, array( $this, 'sharedAttributeChanged' ) );
+		}
+		foreach ( array( 'created_term', 'edited_term', 'delete_term' ) as $changed ) {
+			add_action( $changed, array( $this, 'termChanged' ), 10, 3 );
+		}
+		add_action( CatalogReconciler::HOOK, array( $this->variations, 'queueSync' ) );
 		add_filter( 'woocommerce_product_data_tabs', array( $this->specifications, 'tabs' ) );
 		add_action( 'woocommerce_product_data_panels', array( $this->specifications, 'panel' ) );
 		// After WooCommerce saved the product, so its categories are the new ones.
@@ -174,6 +181,31 @@ final class CatalogHooks implements ModuleHooks {
 		CatalogReconciler::schedule();
 		$this->reconciler->start();
 		$this->categories->queueSync();
+		$this->variations->queueSync();
+	}
+
+	/**
+	 * A shared variation attribute was added, changed or deleted (CTL-42).
+	 *
+	 * @param mixed $attribute_id WooCommerce attribute.
+	 */
+	public function sharedAttributeChanged( mixed $attribute_id ): void {
+		if ( ! self::wooInstalling() && is_numeric( $attribute_id ) ) {
+			$this->variations->syncAttribute( (int) $attribute_id );
+		}
+	}
+
+	/**
+	 * A term changed: a shared variation attribute's mirror follows (CTL-42).
+	 *
+	 * @param mixed $term_id  Term, or the deleted term.
+	 * @param mixed $tt_id    Term taxonomy.
+	 * @param mixed $taxonomy Taxonomy.
+	 */
+	public function termChanged( mixed $term_id, mixed $tt_id, mixed $taxonomy ): void {
+		if ( is_string( $taxonomy ) && str_starts_with( $taxonomy, 'pa_' ) && ! self::wooInstalling() ) {
+			$this->variations->syncTaxonomy( $taxonomy );
+		}
 	}
 
 	/**

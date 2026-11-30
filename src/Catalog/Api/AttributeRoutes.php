@@ -655,6 +655,10 @@ final class AttributeRoutes {
 								'type'        => 'boolean',
 								'description' => 'Whether a vendor may add a value by typing its name.',
 							),
+							'linked'          => array(
+								'type'        => 'boolean',
+								'description' => 'Whether it mirrors a shared variation attribute, so products get its values from their variations.',
+							),
 							'values'          => array(
 								'type'        => 'array',
 								'items'       => self::termSchema(),

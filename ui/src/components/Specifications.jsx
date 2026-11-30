@@ -375,14 +375,18 @@ export default function Specifications( {
 						) }
 					</p>
 				) }
-			{ attributes.map( ( attribute ) => (
-				<Field
-					key={ attribute.id }
-					attribute={ attribute }
-					value={ value[ String( attribute.id ) ] }
-					onChange={ ( next ) => set( String( attribute.id ), next ) }
-				/>
-			) ) }
+			{ attributes
+				.filter( ( attribute ) => ! attribute.linked )
+				.map( ( attribute ) => (
+					<Field
+						key={ attribute.id }
+						attribute={ attribute }
+						value={ value[ String( attribute.id ) ] }
+						onChange={ ( next ) =>
+							set( String( attribute.id ), next )
+						}
+					/>
+				) ) }
 			{ leftover.length > 0 && (
 				<div className="mercatus-leftover">
 					<p className="mercatus-muted">

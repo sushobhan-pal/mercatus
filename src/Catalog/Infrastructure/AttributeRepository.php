@@ -110,6 +110,64 @@ final class AttributeRepository {
 	}
 
 	/**
+	 * The attribute that mirrors a shared variation attribute (CTL-42).
+	 *
+	 * @param int $woo_attribute_id WooCommerce attribute.
+	 */
+	public function byWooAttribute( int $woo_attribute_id ): ?Attribute {
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery -- the module's own table.
+		$row = $this->db->get_row( self::prepared( $this->db, 'SELECT ' . self::ATTRIBUTE . ' FROM %i WHERE woo_attribute_id = %d LIMIT 1', $this->attributes(), $woo_attribute_id ), ARRAY_A );
+
+		return is_array( $row ) ? Attribute::fromArray( $row ) : null;
+	}
+
+	/**
+	 * Every attribute that mirrors a shared variation attribute.
+	 *
+	 * @return list<Attribute>
+	 */
+	public function linked(): array {
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery -- the module's own table.
+		$rows = $this->db->get_results( self::prepared( $this->db, 'SELECT ' . self::ATTRIBUTE . ' FROM %i WHERE woo_attribute_id > 0', $this->attributes() ), ARRAY_A );
+
+		return array_map( static fn( array $row ): Attribute => Attribute::fromArray( $row ), is_array( $rows ) ? $rows : array() );
+	}
+
+	/**
+	 * Every value of an attribute.
+	 *
+	 * @param int $attribute_id Attribute.
+	 * @return list<AttributeValue>
+	 */
+	public function valuesOf( int $attribute_id ): array {
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery -- the module's own table.
+		$rows = $this->db->get_results( self::prepared( $this->db, 'SELECT ' . self::VALUE . ' FROM %i WHERE attribute_id = %d ORDER BY id', $this->values(), $attribute_id ), ARRAY_A );
+
+		return array_map( static fn( array $row ): AttributeValue => AttributeValue::fromArray( $row ), is_array( $rows ) ? $rows : array() );
+	}
+
+	/**
+	 * The values that mirror some WooCommerce terms, by term.
+	 *
+	 * @param list<int> $term_ids Terms.
+	 * @return array<int, AttributeValue>
+	 */
+	public function valuesByTermIds( array $term_ids ): array {
+		if ( array() === $term_ids ) {
+			return array();
+		}
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.NotPrepared -- integer IDs; prepared by the helper.
+		$rows   = $this->db->get_results( self::prepared( $this->db, 'SELECT ' . self::VALUE . ' FROM %i WHERE term_id IN (', $this->values() ) . self::idList( $term_ids ) . ')', ARRAY_A );
+		$values = array();
+		foreach ( $rows as $row ) {
+			$value                    = AttributeValue::fromArray( $row );
+			$values[ $value->termId ] = $value;
+		}
+
+		return $values;
+	}
+
+	/**
 	 * Whether another attribute uses a slug.
 	 *
 	 * @param string $slug   Slug.
@@ -156,12 +214,13 @@ final class AttributeRepository {
 	 * @param int               $created_by   The vendor who added it, or 0.
 	 * @param int               $sort_order   Place.
 	 * @param DateTimeImmutable $now          Current time.
+	 * @param int               $term_id      The WooCommerce term it mirrors, or 0 (CTL-42).
 	 * @throws RuntimeException When the database refuses it.
 	 */
-	public function insertValue( int $attribute_id, string $slug, string $name, int $created_by, int $sort_order, DateTimeImmutable $now ): int {
+	public function insertValue( int $attribute_id, string $slug, string $name, int $created_by, int $sort_order, DateTimeImmutable $now, int $term_id = 0 ): int {
 		$time = EventPayloadSerializer::format( $now );
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery -- the module's own table.
-		$inserted = $this->db->query( self::prepared( $this->db, 'INSERT INTO %i (attribute_id, slug, name, i18n, created_by, sort_order, created_at, updated_at) VALUES (%d, %s, %s, %s, %d, %d, %s, %s)', $this->values(), $attribute_id, $slug, $name, '{}', $created_by, $sort_order, $time, $time ) );
+		$inserted = $this->db->query( self::prepared( $this->db, 'INSERT INTO %i (attribute_id, slug, name, i18n, term_id, created_by, sort_order, created_at, updated_at) VALUES (%d, %s, %s, %s, %d, %d, %d, %s, %s)', $this->values(), $attribute_id, $slug, $name, '{}', $term_id, $created_by, $sort_order, $time, $time ) );
 		if ( 1 !== $inserted ) {
 			throw new RuntimeException( 'The value could not be created.' );
 		}

@@ -33,6 +33,7 @@ final class FacetProjector implements Projector {
 	 * @param WooCatalog              $woo            WooCommerce, for the product's categories.
 	 * @param Clock                   $clock          Clock.
 	 * @param FacetCounts             $counts         Counts per category, recounted after a change (CTL-41).
+	 * @param AttributeRepository     $attributes     The values that mirror shared attributes' terms (CTL-42).
 	 */
 	public function __construct(
 		private ProductRepository $products,
@@ -43,6 +44,7 @@ final class FacetProjector implements Projector {
 		private WooCatalog $woo,
 		private Clock $clock,
 		private FacetCounts $counts,
+		private AttributeRepository $attributes,
 	) {}
 
 	public function desired( int $key ): array {
@@ -74,14 +76,13 @@ final class FacetProjector implements Projector {
 		$rows = array();
 		foreach ( $locations as $location => $purchasable ) {
 			foreach ( $values as list( $attribute_id, $value_id, $number ) ) {
-				$rows[ FacetRepository::key( $attribute_id, $value_id, $location ) ] = array(
-					'catalog_product_id' => (string) $key,
-					'attribute_id'       => (string) $attribute_id,
-					'value_id'           => (string) $value_id,
-					'numeric_value'      => $number,
-					'location_id'        => (string) $location,
-					'is_purchasable'     => $purchasable ? '1' : '0',
-				);
+				$rows[ FacetRepository::key( $attribute_id, $value_id, $location ) ] = self::row( $key, $attribute_id, $value_id, $number, $location, $purchasable );
+			}
+		}
+		foreach ( Product::VARIABLE === $product->type ? $this->variationValues( $key, $product->wooProductId ) : array() as $location => $linked ) {
+			foreach ( $linked as $pair => $purchasable ) {
+				list( $attribute_id, $value_id ) = array_map( 'intval', explode( ':', (string) $pair ) );
+				$rows[ FacetRepository::key( $attribute_id, $value_id, (int) $location ) ] = self::row( $key, $attribute_id, $value_id, null, (int) $location, $purchasable );
 			}
 		}
 
@@ -107,6 +108,59 @@ final class FacetProjector implements Projector {
 
 	public function scope( int $key ): string {
 		return AvailabilityProjector::productScope( $key );
+	}
+
+	/**
+	 * The linked values a variable product's variations give, by location, each purchasable when any variation
+	 * with it is (CTL-42).
+	 *
+	 * @param int $key    Catalog product.
+	 * @param int $woo_id WooCommerce product.
+	 * @return array<int, array<string, bool>> By location: whether each `attribute:value` can be bought.
+	 */
+	private function variationValues( int $key, int $woo_id ): array {
+		$terms = $this->woo->variationTermIds( $woo_id );
+		if ( array() === $terms ) {
+			return array();
+		}
+		$values = $this->attributes->valuesByTermIds( array_values( array_unique( array_merge( ...array_values( $terms ) ) ) ) );
+		$linked = array();
+		foreach ( $this->availability->rows( $key ) as $row ) {
+			$variation = (int) $row['variation_id'];
+			foreach ( 0 === $variation ? array() : ( $terms[ $variation ] ?? array() ) as $term_id ) {
+				$value = $values[ $term_id ] ?? null;
+				if ( null === $value ) {
+					continue;
+				}
+				$pair                         = $value->attributeId . ':' . $value->id;
+				$location                     = (int) $row['location_id'];
+				$linked[ $location ][ $pair ] = ( $linked[ $location ][ $pair ] ?? false ) || '1' === (string) $row['is_purchasable'];
+			}
+		}
+
+		return $linked;
+	}
+
+	/**
+	 * A facet row, as strings.
+	 *
+	 * @param int         $key          Catalog product.
+	 * @param int         $attribute_id Attribute, or 0 for a category.
+	 * @param int         $value_id     Value or category, or 0 for a number.
+	 * @param string|null $number       The number, for the database.
+	 * @param int         $location     Location.
+	 * @param bool        $purchasable  Whether buyers may buy it there.
+	 * @return array<string, string|null>
+	 */
+	private static function row( int $key, int $attribute_id, int $value_id, ?string $number, int $location, bool $purchasable ): array {
+		return array(
+			'catalog_product_id' => (string) $key,
+			'attribute_id'       => (string) $attribute_id,
+			'value_id'           => (string) $value_id,
+			'numeric_value'      => $number,
+			'location_id'        => (string) $location,
+			'is_purchasable'     => $purchasable ? '1' : '0',
+		);
 	}
 
 	/**

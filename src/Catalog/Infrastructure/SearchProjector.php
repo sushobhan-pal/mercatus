@@ -16,7 +16,7 @@ use Mercatus\Core\Shared\Projection\Projector;
 
 /**
  * One row per language: the product's name in that language, its SKUs, the names of its categories and their
- * ancestors in that language, and its values' names. Without a multilingual plugin there's one row, with no
+ * ancestors in that language, and the names of the values its facets hold, its variations' included. Without a multilingual plugin there's one row, with no
  * language.
  */
 final class SearchProjector implements Projector {
@@ -29,7 +29,7 @@ final class SearchProjector implements Projector {
 	 * @param ProductRepository       $products       Catalog products.
 	 * @param SearchRepository        $search         The search text.
 	 * @param CategoryRepository      $categories     The category index.
-	 * @param SpecificationRepository $specifications Products' values.
+	 * @param FacetRepository         $facets         The facet index, built just before: the product's values.
 	 * @param AttributeRepository     $attributes     Values' names.
 	 * @param ProductTranslations     $translations   Languages and translated names (CTL-25).
 	 * @param WooCatalog              $woo            WooCommerce.
@@ -39,7 +39,7 @@ final class SearchProjector implements Projector {
 		private ProductRepository $products,
 		private SearchRepository $search,
 		private CategoryRepository $categories,
-		private SpecificationRepository $specifications,
+		private FacetRepository $facets,
 		private AttributeRepository $attributes,
 		private ProductTranslations $translations,
 		private WooCatalog $woo,
@@ -57,8 +57,10 @@ final class SearchProjector implements Projector {
 			$skus[] = is_array( $variation ) ? (string) ( $variation['sku'] ?? '' ) : '';
 		}
 		$value_ids = array();
-		foreach ( $this->specifications->forProduct( $key ) as $value ) {
-			$value_ids = array_merge( $value_ids, is_array( $value ) ? $value : array() );
+		foreach ( $this->facets->rows( $key ) as $row ) {
+			if ( '0' !== (string) $row['attribute_id'] && '0' !== (string) $row['value_id'] ) {
+				$value_ids[] = (int) $row['value_id'];
+			}
 		}
 		$value_names = array_map( static fn( $value ): string => $value->name, array_values( $this->attributes->valuesByIds( array_values( array_unique( $value_ids ) ) ) ) );
 		$originals   = $this->categories->ancestorsOf( array_values( array_filter( array_map( 'intval', is_array( $content['categories'] ?? null ) ? $content['categories'] : array() ) ) ) );

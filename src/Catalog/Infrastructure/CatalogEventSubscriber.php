@@ -28,11 +28,12 @@ final class CatalogEventSubscriber implements EventSubscriber {
 	 * @param CategoryIndex     $categories The category index (CTL-30).
 	 * @param FacetWalk         $walk       Products a value or category change touched (CTL-36).
 	 * @param FacetCounts       $counts     Counts per category (CTL-41).
+	 * @param VariationFilters  $variations Shared variation attributes as filters (CTL-42).
 	 */
-	public function __construct( private Products $products, private StoreFollowing $following, private CatalogReconciler $reconciler, private OutsideEdits $edits, private CategoryIndex $categories, private FacetWalk $walk, private FacetCounts $counts ) {}
+	public function __construct( private Products $products, private StoreFollowing $following, private CatalogReconciler $reconciler, private OutsideEdits $edits, private CategoryIndex $categories, private FacetWalk $walk, private FacetCounts $counts, private VariationFilters $variations ) {}
 
 	public function subscribedEvents(): array {
-		return array( 'catalog.product.refresh', 'catalog.product.adopt', 'catalog.store.follow', 'catalog.reconcile.batch', 'catalog.categories.sync', 'catalog.facets.walk', 'catalog.facet_counts.refresh', 'store.store.visibility_changed', 'store.store.status_changed', 'store.store.updated' );
+		return array( 'catalog.product.refresh', 'catalog.product.adopt', 'catalog.store.follow', 'catalog.reconcile.batch', 'catalog.categories.sync', 'catalog.facets.walk', 'catalog.facet_counts.refresh', 'catalog.variation_filters.sync', 'store.store.visibility_changed', 'store.store.status_changed', 'store.store.updated' );
 	}
 
 	public function handle( DomainEvent $event ): void {
@@ -46,6 +47,7 @@ final class CatalogEventSubscriber implements EventSubscriber {
 			'catalog.categories.sync' => $this->categories->sync(),
 			'catalog.facets.walk'     => $this->walk->batch( $int( 'attribute_id' ), $int( 'value_id' ), $int( 'after' ) ),
 			'catalog.facet_counts.refresh' => $this->counts->refresh( $int( 'category_id' ) ),
+			'catalog.variation_filters.sync' => $this->variations->syncAll(),
 			// Cards carry the store's name and link (CTL-9); its logo and banner don't reach them.
 			'store.store.updated'     => array() !== array_intersect( (array) ( $payload['fields'] ?? array() ), array( 'name', 'slug' ) ) ? $this->following->queue( $int( 'store_id' ) ) : null,
 			default                   => $this->following->queue( $int( 'store_id' ) ),
