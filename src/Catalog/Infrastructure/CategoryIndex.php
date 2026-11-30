@@ -52,6 +52,7 @@ final class CategoryIndex {
 	 * Creates the index.
 	 *
 	 * @param CategoryRepository $categories   The index's table.
+	 * @param CategoryMapRepository $maps       Attribute maps, which follow their categories (CTL-33).
 	 * @param Multilingual       $languages    The multilingual plugin, if any.
 	 * @param TransactionRunner  $transactions Transactions.
 	 * @param EventPublisher     $events       Events.
@@ -61,6 +62,7 @@ final class CategoryIndex {
 	 */
 	public function __construct(
 		private CategoryRepository $categories,
+		private CategoryMapRepository $maps,
 		private Multilingual $languages,
 		private TransactionRunner $transactions,
 		private EventPublisher $events,
@@ -97,7 +99,16 @@ final class CategoryIndex {
 		}
 		$existing = $this->categories->all();
 		$gone     = array_values( array_diff( array_keys( $existing ), array_keys( $rows ) ) );
-		$changed  = (int) $this->transactions->run( fn(): int => $this->categories->save( $rows, $existing, $gone, $this->clock->now() ) );
+		$changed  = (int) $this->transactions->run(
+			function () use ( $rows, $existing, $gone ): int {
+				$changed = $this->categories->save( $rows, $existing, $gone, $this->clock->now() );
+				if ( $changed > 0 ) {
+					$this->maps->repath();
+				}
+
+				return $changed;
+			}
+		);
 		if ( $changed > 0 ) {
 			$this->cache->bumpRevision( self::SCOPE );
 		}
@@ -137,6 +148,7 @@ final class CategoryIndex {
 				if ( null !== $old && $original === $term_id && $old['path'] !== $path ) {
 					// The branch moved: its paths, and its translations', change in one statement.
 					$this->categories->moveBranch( $old['path'], $path, CategoryPath::depth( $path ) - CategoryPath::depth( $old['path'] ), $now );
+					$this->maps->moveBranch( $old['path'], $path );
 					$old = $this->categories->byIds( array( $term_id ) )[ $term_id ] ?? null;
 				}
 				$leaf = array() === $this->categories->childIds( array( $term_id ) );
@@ -164,6 +176,7 @@ final class CategoryIndex {
 				$now = $this->clock->now();
 				$this->categories->save( array(), array(), array( $term_id ), $now );
 				$this->categories->refreshLeaves( array( $old['parent_id'] ), $now );
+				$this->maps->forgetCategory( $term_id );
 			}
 		);
 		foreach ( $children as $child ) {

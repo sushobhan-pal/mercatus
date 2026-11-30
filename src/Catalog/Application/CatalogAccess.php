@@ -18,4 +18,9 @@ final class CatalogAccess {
 	 * Review vendors' products: approve, reject and take down (CTL-20).
 	 */
 	public const MODERATE = 'products.moderate';
+
+	/**
+	 * Manage Tier 2 attributes, their values and the category maps (CTL-38).
+	 */
+	public const MANAGE_ATTRIBUTES = 'attributes.manage';
 }

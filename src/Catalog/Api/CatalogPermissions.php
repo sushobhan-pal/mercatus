@@ -21,6 +21,7 @@ final class CatalogPermissions implements PermissionProvider {
 	public function permissions(): array {
 		return array(
 			new PermissionDefinition( CatalogAccess::MODERATE, __( 'Approve, reject and take down vendors’ products', 'mercatus' ) ),
+			new PermissionDefinition( CatalogAccess::MANAGE_ATTRIBUTES, __( 'Manage product attributes, their values and the categories that use them', 'mercatus' ) ),
 		);
 	}
 }

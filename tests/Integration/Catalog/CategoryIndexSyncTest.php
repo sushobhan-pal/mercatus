@@ -181,7 +181,7 @@ final class CategoryIndexSyncTest extends WP_UnitTestCase {
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery -- reading the outbox the commands wrote.
 		$rows = $wpdb->get_results( $wpdb->prepare( 'SELECT DISTINCT lane, coalesce_key FROM %i WHERE event_name = %s AND status = %s', $wpdb->prefix . 'mercatus_events_outbox', $name, 'pending' ), ARRAY_A );
 
-		return array_map( static fn( array $row ): array => array( (string) $row['lane'], (string) $row['coalesce_key'] ), is_array( $rows ) ? $rows : array() );
+		return array_values( array_map( static fn( array $row ): array => array( (string) $row['lane'], (string) $row['coalesce_key'] ), is_array( $rows ) ? $rows : array() ) );
 	}
 
 	/**

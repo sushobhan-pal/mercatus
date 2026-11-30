@@ -43,8 +43,9 @@ final class CatalogRoutes implements RouteProvider {
 	 * @param CatalogDirectory $catalog Products.
 	 * @param MediaDirectory   $media   Vendors' images.
 	 * @param CatalogOffers    $offers  What buyers may see.
+	 * @param AttributeRoutes  $tier2   Tier 2 attributes' routes (CTL-38).
 	 */
-	public function __construct( private CatalogDirectory $catalog, private MediaDirectory $media, private CatalogOffers $offers ) {}
+	public function __construct( private CatalogDirectory $catalog, private MediaDirectory $media, private CatalogOffers $offers, private AttributeRoutes $tier2 ) {}
 
 	public function routes( RouteRegistrar $routes ): void {
 		$full = static fn(): array => self::productSchema();
@@ -108,6 +109,7 @@ final class CatalogRoutes implements RouteProvider {
 			array( $this->endpoint( 'GET', 'categories', Access::Open, null, 'One level of the product categories', self::categoryListing()->args() + self::categoryArgs(), false, 'category' ) ),
 			static fn(): array => self::categorySchema()
 		);
+		$this->tier2->routes( $routes );
 	}
 
 	/**

@@ -86,6 +86,9 @@ final class CatalogHooks implements ModuleHooks {
 	 * @param mixed $term_id Term.
 	 */
 	public function categorySaved( mixed $term_id ): void {
+		if ( self::wooInstalling() ) {
+			return;
+		}
 		$this->categories->index( (int) $term_id );
 		$this->categories->queueSync();
 	}
@@ -96,8 +99,19 @@ final class CatalogHooks implements ModuleHooks {
 	 * @param mixed $term_id Term.
 	 */
 	public function categoryDeleted( mixed $term_id ): void {
+		if ( self::wooInstalling() ) {
+			return;
+		}
 		$this->categories->remove( (int) $term_id );
 		$this->categories->queueSync();
+	}
+
+	/**
+	 * Whether WooCommerce is installing, creating its default category among its own tables. The sync that
+	 * activation and the nightly reconciler queue indexes it then.
+	 */
+	private static function wooInstalling(): bool {
+		return 'yes' === get_transient( 'wc_installing' );
 	}
 
 	/**
