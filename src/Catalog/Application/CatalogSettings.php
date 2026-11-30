@@ -38,12 +38,18 @@ final class CatalogSettings implements SettingsProvider {
 	 */
 	public const SHOW_SOLD_BY = 'core.catalog.show_sold_by';
 
+	/**
+	 * The page with the catalog block, which Mercatus makes once (CTL-44).
+	 */
+	public const CATALOG_PAGE = 'core.catalog.catalog_page';
+
 	public function definitions(): array {
 		return array(
 			new SettingDefinition( self::REVIEW_NEW_PRODUCTS, SettingType::Boolean, false ),
 			new SettingDefinition( self::UPLOAD_MAX_MB, SettingType::Integer, 5, minimum: 1, maximum: 100 ),
 			new SettingDefinition( self::VENDOR_MEDIA_QUOTA_MB, SettingType::Integer, 500, minimum: 1, maximum: 1000000 ),
 			new SettingDefinition( self::SHOW_SOLD_BY, SettingType::Boolean, true ),
+			new SettingDefinition( self::CATALOG_PAGE, SettingType::Integer, 0, minimum: 0 ),
 		);
 	}
 }

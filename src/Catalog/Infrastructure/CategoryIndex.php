@@ -255,6 +255,23 @@ final class CategoryIndex {
 	}
 
 	/**
+	 * A category's row, or null when it's no category. Cached under the index's revision, as `originalOf()` is.
+	 *
+	 * @param int $category_id Category, in any language.
+	 * @return CategoryRow|null
+	 */
+	public function byId( int $category_id ): ?array {
+		$row = $this->cache->remember(
+			self::GROUP,
+			'row:' . $category_id . ':r' . $this->cache->revision( self::SCOPE ),
+			self::TTL,
+			fn(): array|false => $this->categories->byIds( array( $category_id ) )[ $category_id ] ?? false
+		);
+
+		return false === $row ? null : $row;
+	}
+
+	/**
 	 * Some categories' rows, by category.
 	 *
 	 * @param list<int> $ids Categories, in any language.

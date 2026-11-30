@@ -31,15 +31,19 @@ final class CatalogHooks implements ModuleHooks {
 	/**
 	 * Creates the hooks.
 	 *
-	 * @param SkuRule           $skus       The SKU rule.
-	 * @param MediaLibrary      $media      Vendors' images.
-	 * @param OutsideEdits      $edits      Adopting changes made in WooCommerce.
-	 * @param CatalogStorefront $storefront Purchasability.
-	 * @param CatalogReconciler $reconciler The nightly reconciler.
-	 * @param Stores            $stores     Stores, for the marketplace's location.
-	 * @param CatalogBlocks     $blocks     The storefront's blocks.
+	 * @param SkuRule           $skus           The SKU rule.
+	 * @param MediaLibrary      $media          Vendors' images.
+	 * @param OutsideEdits      $edits          Adopting changes made in WooCommerce.
+	 * @param CatalogStorefront $storefront     Purchasability.
+	 * @param CatalogReconciler $reconciler     The nightly reconciler.
+	 * @param Stores            $stores         Stores, for the marketplace's location.
+	 * @param CatalogBlocks     $blocks         The storefront's blocks.
+	 * @param CategoryIndex     $categories     The category index.
+	 * @param SpecificationsTab $specifications WooCommerce's product editor's Specifications tab.
+	 * @param VariationFilters  $variations     Shared variation attributes as filters.
+	 * @param CatalogPage       $page           The Catalog page.
 	 */
-	public function __construct( private SkuRule $skus, private MediaLibrary $media, private OutsideEdits $edits, private CatalogStorefront $storefront, private CatalogReconciler $reconciler, private Stores $stores, private CatalogBlocks $blocks, private CategoryIndex $categories, private SpecificationsTab $specifications, private VariationFilters $variations ) {}
+	public function __construct( private SkuRule $skus, private MediaLibrary $media, private OutsideEdits $edits, private CatalogStorefront $storefront, private CatalogReconciler $reconciler, private Stores $stores, private CatalogBlocks $blocks, private CategoryIndex $categories, private SpecificationsTab $specifications, private VariationFilters $variations, private CatalogPage $page ) {}
 
 	public function register(): void {
 		add_filter( 'wc_product_has_unique_sku', array( $this->skus, 'taken' ), 10, 3 );
@@ -89,6 +93,7 @@ final class CatalogHooks implements ModuleHooks {
 		add_action( 'woocommerce_product_data_panels', array( $this->specifications, 'panel' ) );
 		// After WooCommerce saved the product, so its categories are the new ones.
 		add_action( 'woocommerce_process_product_meta', array( $this->specifications, 'save' ), 20 );
+		add_action( 'admin_init', array( $this->page, 'ensurePage' ) );
 	}
 
 	/**

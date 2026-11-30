@@ -1,7 +1,7 @@
 /**
- * The storefront blocks in the editor (STO-10). They render on the server; their titles and settings come
- * from the server's registration. The Stores block previews itself; the store page's blocks need a store, so
- * they show what they're for.
+ * The storefront blocks in the editor (STO-10, CTL-44). They render on the server; their titles and settings
+ * come from the server's registration. The Stores block previews itself; the store page's blocks need a store,
+ * and the Catalog block reads its filters from the page's address, so they show what they're for.
  */
 import { registerBlockType } from '@wordpress/blocks';
 import { useBlockProps } from '@wordpress/block-editor';
@@ -42,6 +42,26 @@ function StorePageBlockEdit( { instructions } ) {
 	);
 }
 
+/**
+ * The Catalog block in the editor: what it shows, since its search and filters come from the page's address.
+ *
+ * @return {Element} The placeholder.
+ */
+function CatalogEdit() {
+	return createElement(
+		'div',
+		useBlockProps(),
+		createElement( Placeholder, {
+			icon: 'products',
+			label: __( 'Catalog', 'mercatus' ),
+			instructions: __(
+				'Shows every store’s products for sale, with a search, the categories and filters with their counts.',
+				'mercatus'
+			),
+		} )
+	);
+}
+
 registerBlockType( 'mercatus/stores', {
 	edit: StoresEdit,
 	save: () => null,
@@ -71,4 +91,9 @@ Object.entries( placeholders ).forEach( ( [ name, instructions ] ) => {
 		edit: () => createElement( StorePageBlockEdit, { instructions } ),
 		save: () => null,
 	} );
+} );
+
+registerBlockType( 'mercatus/catalog', {
+	edit: CatalogEdit,
+	save: () => null,
 } );
