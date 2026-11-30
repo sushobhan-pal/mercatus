@@ -39,7 +39,7 @@ final class CatalogHooks implements ModuleHooks {
 	 * @param Stores            $stores     Stores, for the marketplace's location.
 	 * @param CatalogBlocks     $blocks     The storefront's blocks.
 	 */
-	public function __construct( private SkuRule $skus, private MediaLibrary $media, private OutsideEdits $edits, private CatalogStorefront $storefront, private CatalogReconciler $reconciler, private Stores $stores, private CatalogBlocks $blocks ) {}
+	public function __construct( private SkuRule $skus, private MediaLibrary $media, private OutsideEdits $edits, private CatalogStorefront $storefront, private CatalogReconciler $reconciler, private Stores $stores, private CatalogBlocks $blocks, private CategoryIndex $categories ) {}
 
 	public function register(): void {
 		add_filter( 'wc_product_has_unique_sku', array( $this->skus, 'taken' ), 10, 3 );
@@ -70,7 +70,47 @@ final class CatalogHooks implements ModuleHooks {
 			add_action( 'update_option_' . $option, array( $this->stores, 'syncMarketplaceLocation' ) );
 		}
 		add_action( CatalogReconciler::HOOK, array( $this->reconciler, 'start' ) );
+		add_action( CatalogReconciler::HOOK, array( $this->categories, 'queueSync' ) );
 		add_action( 'mercatus_activated', array( $this, 'activated' ) );
+		add_action( 'created_' . CategoryIndex::TAXONOMY, array( $this, 'categorySaved' ) );
+		add_action( 'edited_' . CategoryIndex::TAXONOMY, array( $this, 'categorySaved' ) );
+		add_action( 'delete_' . CategoryIndex::TAXONOMY, array( $this, 'categoryDeleted' ) );
+		foreach ( array( 'added_term_meta', 'updated_term_meta', 'deleted_term_meta' ) as $meta ) {
+			add_action( $meta, array( $this, 'termMetaChanged' ), 10, 3 );
+		}
+	}
+
+	/**
+	 * A category was created or changed (CTL-30).
+	 *
+	 * @param mixed $term_id Term.
+	 */
+	public function categorySaved( mixed $term_id ): void {
+		$this->categories->index( (int) $term_id );
+		$this->categories->queueSync();
+	}
+
+	/**
+	 * A category was deleted (CTL-30).
+	 *
+	 * @param mixed $term_id Term.
+	 */
+	public function categoryDeleted( mixed $term_id ): void {
+		$this->categories->remove( (int) $term_id );
+		$this->categories->queueSync();
+	}
+
+	/**
+	 * WooCommerce keeps a category's place among its siblings in the term meta `order`.
+	 *
+	 * @param mixed $meta_id   Meta ID or IDs.
+	 * @param mixed $object_id Term.
+	 * @param mixed $meta_key  Meta key.
+	 */
+	public function termMetaChanged( mixed $meta_id, mixed $object_id, mixed $meta_key ): void {
+		if ( 'order' === $meta_key && is_numeric( $object_id ) && null !== ( $this->categories->rows( array( (int) $object_id ) )[ (int) $object_id ] ?? null ) ) {
+			$this->categories->index( (int) $object_id );
+		}
 	}
 
 	/**
@@ -115,6 +155,7 @@ final class CatalogHooks implements ModuleHooks {
 	public function activated(): void {
 		CatalogReconciler::schedule();
 		$this->reconciler->start();
+		$this->categories->queueSync();
 	}
 
 	/**

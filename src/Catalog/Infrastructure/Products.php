@@ -76,6 +76,7 @@ final class Products implements CatalogDirectory {
 	 * @param Stores                 $stores       Stores, for the seller's location and openness.
 	 * @param MediaRepository        $media        Uploads, for the images a product may use.
 	 * @param ProductTranslations    $translations Translations (CTL-25).
+	 * @param CategoryIndex          $categories   The category index (CTL-30).
 	 */
 	public function __construct(
 		private ProductRepository $products,
@@ -96,6 +97,7 @@ final class Products implements CatalogDirectory {
 		private Stores $stores,
 		private MediaRepository $media,
 		private ProductTranslations $translations,
+		private CategoryIndex $categories,
 	) {}
 
 	public function mine( ListRequest $request, string $search ): array {
@@ -431,16 +433,21 @@ final class Products implements CatalogDirectory {
 	}
 
 	public function categories( int $parent_id, string $search, ListRequest $request ): array {
-		$after = null === $request->afterId ? null : (string) $request->afterValue;
-
 		return array_map(
-			static fn( array $category ): array => array(
-				'id'       => $category['id'],
-				'version'  => 1,
-				'name'     => $category['name'],
-				'category' => $category,
+			static fn( array $row ): array => array(
+				'id'       => $row['category_id'],
+				'version'  => $row['version'],
+				'name'     => $row['name'],
+				'category' => array(
+					'id'           => $row['category_id'],
+					'name'         => $row['name'],
+					'slug'         => $row['slug'],
+					'parent_id'    => $row['parent_id'],
+					'depth'        => $row['depth'],
+					'has_children' => ! $row['is_leaf'],
+				),
 			),
-			$this->woo->categories( $parent_id, $search, $request->perPage + 1, $after, $request->afterId )
+			$this->categories->children( $parent_id, $search, $request )
 		);
 	}
 

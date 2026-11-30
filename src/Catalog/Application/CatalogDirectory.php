@@ -138,10 +138,11 @@ interface CatalogDirectory {
 	public function takeDown( int $id, string $reason ): array;
 
 	/**
-	 * One level of WooCommerce's product categories, by name (CTL-17).
+	 * One level of the product categories in the visitor's language, by name, from the category index (CTL-17,
+	 * CTL-30).
 	 *
 	 * @param int         $parent_id Parent category; 0 for the top level.
-	 * @param string      $search    Name prefix, or '' for all.
+	 * @param string      $search    Text the name contains, or '' for all.
 	 * @param ListRequest $request   Validated list request, sorted by name.
 	 * @return list<array{id: int, version: int, name: string, category: array<string, mixed>}>
 	 */

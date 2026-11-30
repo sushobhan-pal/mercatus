@@ -586,6 +586,9 @@ paths:
                           type: string
                         parent_id:
                           type: integer
+                        depth:
+                          type: integer
+                          description: 'How many ancestors it has: 0 at the top level.'
                         has_children:
                           type: boolean
                       required:
@@ -593,6 +596,7 @@ paths:
                         - name
                         - slug
                         - parent_id
+                        - depth
                         - has_children
                   per_page:
                     type: integer

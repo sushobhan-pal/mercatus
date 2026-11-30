@@ -198,6 +198,7 @@ final class ProductEndpointContractTest extends WP_UnitTestCase {
 		$top = $this->data( $this->request( 'GET', '/catalog/categories', array( 'per_page' => 2 ) ), 200 );
 		$this->assertSame( array( 'Atlases', 'Maps' ), array_column( $top['items'], 'name' ) );
 		$this->assertSame( array( false, true ), array_column( $top['items'], 'has_children' ) );
+		$this->assertSame( array( 0, 0 ), array_column( $top['items'], 'depth' ) );
 		$rest = $this->data(
 			$this->request(
 				'GET',
@@ -210,7 +211,8 @@ final class ProductEndpointContractTest extends WP_UnitTestCase {
 			200
 		);
 		$this->assertContains( 'Prints', array_column( $rest['items'], 'name' ) );
-		$this->assertSame( array( 'Sea charts' ), array_column( $this->data( $this->request( 'GET', '/catalog/categories', array( 'parent_id' => (int) $maps['term_id'] ) ), 200 )['items'], 'name' ) );
+		$charts = $this->data( $this->request( 'GET', '/catalog/categories', array( 'parent_id' => (int) $maps['term_id'] ) ), 200 )['items'];
+		$this->assertSame( array( array( 'Sea charts', 1 ) ), array_map( static fn( array $item ): array => array( $item['name'], $item['depth'] ), $charts ) );
 		$this->assertSame( array( 'Prints' ), array_column( $this->data( $this->request( 'GET', '/catalog/categories', array( 'search' => 'rin' ) ), 200 )['items'], 'name' ) );
 	}
 

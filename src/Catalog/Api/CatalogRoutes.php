@@ -1000,6 +1000,10 @@ final class CatalogRoutes implements RouteProvider {
 				'name'         => array( 'type' => 'string' ),
 				'slug'         => array( 'type' => 'string' ),
 				'parent_id'    => array( 'type' => 'integer' ),
+				'depth'        => array(
+					'type'        => 'integer',
+					'description' => 'How many ancestors it has: 0 at the top level.',
+				),
 				'has_children' => array( 'type' => 'boolean' ),
 			)
 		);

@@ -90,13 +90,28 @@ function pll_save_post_translations( array $group ): void {
 }
 
 /**
- * A term's translation: terms aren't translated here.
+ * A term's translation; a term no test linked stays itself.
  *
  * @param int    $id       Term.
  * @param string $language Language.
  */
 function pll_get_term( int $id, string $language = '' ): int|false {
-	return FakePolylang::$on ? $id : false;
+	if ( ! FakePolylang::$on ) {
+		return false;
+	}
+	$group = FakePolylang::$termGroups[ $id ] ?? null;
+
+	return null === $group ? $id : $group[ '' === $language ? FakePolylang::$current : $language ] ?? false;
+}
+
+/**
+ * A term's language: a term no test linked is in the default language.
+ *
+ * @param int    $id    Term.
+ * @param string $field What to answer with; only the slug here.
+ */
+function pll_get_term_language( int $id, string $field = 'slug' ): string|false {
+	return FakePolylang::$on ? FakePolylang::$termLanguages[ $id ] ?? 'en' : false;
 }
 
 /**

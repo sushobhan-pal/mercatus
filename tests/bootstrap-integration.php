@@ -54,9 +54,9 @@ tests_add_filter(
 	static function (): void {
 		global $wpdb;
 		\Mercatus\Core\Kernel\Kernel::activate();
-		// Activation queues the catalog's first reconciler walk (CTL-23). Tests start their own walks.
+		// Activation queues the catalog's first reconciler walk (CTL-23) and category sync (CTL-30). Tests start their own.
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery -- the suite's setup.
-		$wpdb->query( $wpdb->prepare( 'DELETE FROM %i WHERE event_name = %s', $wpdb->prefix . 'mercatus_events_outbox', 'catalog.reconcile.batch' ) );
+		$wpdb->query( $wpdb->prepare( 'DELETE FROM %i WHERE event_name IN (%s, %s)', $wpdb->prefix . 'mercatus_events_outbox', 'catalog.reconcile.batch', 'catalog.categories.sync' ) );
 		delete_option( 'mercatus_catalog_reconcile' );
 	},
 	5

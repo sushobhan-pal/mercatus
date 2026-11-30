@@ -741,58 +741,6 @@ final class WooCatalog {
 	}
 
 	/**
-	 * One level of WooCommerce's product categories by name, after a cursor, through WordPress's term query so
-	 * a multilingual plugin's language filter still applies (CTL-17).
-	 *
-	 * @param int         $parent_id   Parent category.
-	 * @param string      $search      Text in the name, or ''.
-	 * @param int         $limit       Most categories.
-	 * @param string|null $after_name  Name the previous page ended with.
-	 * @param int|null    $after_id    Term ID the previous page ended with.
-	 * @return list<array{id: int, name: string, slug: string, parent_id: int, has_children: bool}>
-	 */
-	public function categories( int $parent_id, string $search, int $limit, ?string $after_name, ?int $after_id ): array {
-		global $wpdb;
-		$after = static function ( array $clauses ) use ( $wpdb, $after_name, $after_id ): array {
-			if ( null !== $after_name && null !== $after_id ) {
-				$clauses['where'] .= (string) $wpdb->prepare( ' AND ( t.name > %s OR ( t.name = %s AND t.term_id > %d ) )', $after_name, $after_name, $after_id );
-			}
-			$clauses['orderby'] .= ', t.term_id';
-
-			return $clauses;
-		};
-		add_filter( 'terms_clauses', $after );
-		try {
-			$terms = get_terms(
-				array(
-					'taxonomy'   => self::CATEGORIES,
-					'parent'     => $parent_id,
-					'hide_empty' => false,
-					'orderby'    => 'name',
-					'order'      => 'ASC',
-					'number'     => $limit,
-					'name__like' => $search,
-				)
-			);
-		} finally {
-			remove_filter( 'terms_clauses', $after );
-		}
-		$terms   = is_array( $terms ) ? array_values( $terms ) : array();
-		$parents = self::parentsAmong( array_map( static fn( WP_Term $term ): int => $term->term_id, $terms ) );
-
-		return array_map(
-			static fn( WP_Term $term ): array => array(
-				'id'           => $term->term_id,
-				'name'         => $term->name,
-				'slug'         => $term->slug,
-				'parent_id'    => $term->parent,
-				'has_children' => isset( $parents[ $term->term_id ] ),
-			),
-			$terms
-		);
-	}
-
-	/**
 	 * Runs a Mercatus write, marked as Mercatus's own and checked against a seller's SKUs; the terms it creates
 	 * are collected in `$created`.
 	 *
@@ -1063,23 +1011,6 @@ final class WooCatalog {
 		}
 
 		return null;
-	}
-
-	/**
-	 * The terms among some that have children, in one query.
-	 *
-	 * @param list<int> $ids Category term IDs.
-	 * @return array<int, true>
-	 */
-	private static function parentsAmong( array $ids ): array {
-		if ( array() === $ids ) {
-			return array();
-		}
-		global $wpdb;
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.NotPrepared -- a read of WordPress's term index; integer IDs appended after preparing.
-		$parents = $wpdb->get_col( (string) $wpdb->prepare( 'SELECT DISTINCT parent FROM %i WHERE taxonomy = %s AND parent IN (', $wpdb->term_taxonomy, self::CATEGORIES ) . implode( ',', array_map( 'intval', $ids ) ) . ')' );
-
-		return array_fill_keys( array_map( 'intval', $parents ), true );
 	}
 
 	/**
