@@ -134,7 +134,7 @@ Local IDs use the code `CTL`, since `CAT` is the master document's own prefix.
   - **`attributes` (DATA-2):** `slug`, `name`, `i18n` (each language's name, CTL-45), `type` (`select`, `multiselect`, `number` or `boolean`, CTL-37), `unit`, `is_filterable`, `woo_attribute_id` (the shared variation attribute it mirrors, or `0`, CTL-42), `sort_order`, `created_at`, `updated_at`, `version`. Keys as DATA-2.
   - **`attribute_values` (DATA-2):** `attribute_id`, `slug`, `name`, `i18n` (CTL-45), `term_id` (the WooCommerce term it mirrors, or `0`, CTL-42), `created_by` (the vendor who added it, or `0`, CTL-38), `sort_order`, `created_at`. Keys as DATA-2.
   - **`category_attribute_maps` (DATA-2, CTL-33):** `category_id`, `category_path`, `attribute_id`, `is_required`, `sort_order`. Keys as DATA-2.
-  - **`catalog_facets` (DATA-2, CTL-32):** one row per product, attribute value and location, in every state but `deleted`, like the availability rows: `catalog_product_id`, `attribute_id`, `value_id`, `numeric_value`, `location_id`, `is_purchasable`, `updated_at`. DATA-2 makes it the category filter index too: a product's categories are rows under the reserved attribute `0`, whose values are category IDs. Keys as DATA-2.
+  - **`catalog_facets` (DATA-2, CTL-32):** one row per product, attribute value and location, in every state but `deleted`, like the availability rows: `catalog_product_id`, `attribute_id`, `value_id`, `numeric_value`, `location_id`, `is_purchasable`, `updated_at`. DATA-2 makes it the category filter index too: a product's categories are rows under the reserved attribute `0`, whose values are original category IDs, ancestors included (CTL-47). Keys as DATA-2.
   - **`product_specifications` (new; CTL-36, master v2.13):** a product's Tier 2 values, one row per catalog product, attribute and value: `catalog_product_id`, `attribute_id`, `value_id` (`0` for a number), `numeric_value` (`DECIMAL(20,6)`, for a number), `updated_at`. Keys: PK `id`; UNIQUE `(catalog_product_id, attribute_id, value_id)`; INDEX `(attribute_id, value_id)`.
   - **`catalog_search` (new; CTL-40, master v2.13):** one row per catalog product and language: `catalog_product_id`, `language`, `text` (the name, SKU, category names and specification values in that language), `updated_at`. Keys: PK `id`; UNIQUE `(catalog_product_id, language)`; FULLTEXT `(text)`.
   - **`catalog_facet_counts` (new; CTL-41, master v2.13):** for each category (`0` for the whole catalog), the number of purchasable products in its branch with each attribute value, and each number attribute's lowest and highest value: `category_id`, `attribute_id`, `value_id`, `product_count`, `min_value`, `max_value`, `updated_at`. Keys: PK `id`; UNIQUE `(category_id, attribute_id, value_id)`.
@@ -693,6 +693,35 @@ Routes follow API-1 through the route pipeline (IDN-21). A product's `{id}` is i
   - **Tests:** `MaterializedCategoryPathTest`, `TwoTierAttributePolicyTest`, `AttributeInputTest` and `CategorySchemaTest` (unit); `CategoryIndexSyncTest`, `AttributeAdministrationTest`, `CategorySchemaEndpointTest`, `AttributeTermsEndpointTest`, `ProductSpecificationsTest`, `RequiredAttributesTest` and `VendorCreatedAttributeValueTest`; the schema and values reads in `StorefrontEdgeCacheHeaderTest`; typed values in `VendorRichTextSanitizationTest`. `IdorActorMatrixTest` covers the new routes from their metadata.
   - **Verified locally:**
     - The integration suite (349 tests) passes on MariaDB 11.4 with and without Redis, and on MySQL 8.0 with WordPress 6.6 and WooCommerce 9.2 on freshly started containers.
+    - The unit, architecture, contract and security suites (505 tests), PHPStan, WPCS, Deptrac, ESLint, Stylelint, Vitest (44 tests), the build and Redocly all pass.
+
+- **CTL-47 Facets and search (increment 5).**
+  - **Code:** migrations 0016 to 0018 create `catalog_facets`, `catalog_search` and `catalog_facet_counts`. Infrastructure gains `FacetProjector`, `SearchProjector` and `CatalogProjection`, which rebuilds a product's availability rows, then its facets, then its search text, wherever products were rebuilt before; `FacetWalk`, `FacetCounts`, `VariationFilters`, `CatalogSearch` (Core's `CatalogSearchPort`) and `CatalogPage`. `CatalogQuery` and `CatalogSearchResult` grew as §7 says.
+  - **Facets (CTL-32):**
+    - A product's categories are rows of their originals, ancestors included, so a branch is one indexed lookup in any language.
+    - A variable product's rows include its variations' linked values (CTL-42), purchasable while a variation with the value can be bought. The search text takes values' names from the facet rows.
+    - Merging or deleting a value, deleting an attribute or moving a category walks the products whose rows still name it (`catalog.facets.walk`, bulk lane, batches of 100): their versions move on and their rows are rebuilt. This settles CTL-46's "not yet".
+  - **Counts (CTL-41):**
+    - A product whose facets change queues a recount of each of its categories and of category `0`, the whole catalog, 10 seconds later and coalesced per category. A recount is one aggregation over `catalog_facets`.
+    - Each branch also keeps its total, which marks it as counted. A branch not yet counted is counted from its matches, as filtered queries are, and every count from matches is marked approximate.
+  - **Search (CTL-34, CTL-40):**
+    - One query finds the page's purchasable rows with their cards. It joins `catalog_facets` for the branch and the attribute filters and `catalog_search` for the text, and pages with keyset cursors. One more query counts.
+    - Words shorter than InnoDB's `innodb_ft_min_token_size` match names by prefix. Pages are cached under a revision that every product rebuild bumps.
+    - Core's `index()` does nothing, since `CatalogProjection` keeps the tables; `remove()` drops a product's rows. Both are there for Pro's engines.
+    - A store alone keeps its plain list (CTL-15); a store with a search or filters is searched like the catalog.
+  - **API:** `mercatus_category_unknown` (404) names an unknown category and `mercatus_catalog_query_invalid` (422) the filter that doesn't fit. The item schema's `x-mercatus-page` puts `facets` beside the page in the OpenAPI document.
+  - **Variation filters (CTL-42):** the mirror reads WooCommerce's attribute table directly, since WooCommerce's hooks fire before its cached list is cleared. A term's translations filter as the term does.
+  - **The catalog block (CTL-44):**
+    - Its query names are prefixed (`catalog_search`, `catalog_category`, `catalog_filters`, `catalog_order`, `catalog_cursor` and the prices), as the store blocks' are. WordPress reads `search` and `orderby` as its own query vars, and WooCommerce reads `min_price` and `max_price`. Links and the form keep the rest of the address, such as `page_id` or a language.
+    - The tree shows one level with the way back up. Going down keeps the filters; going up drops the attribute values, which belong to the branch. Each attribute shows its 20 values with the most products, plus the chosen ones.
+    - "Sold by" follows `core.catalog.show_sold_by`. Filters that don't fit show the whole catalog with a notice. In the editor the block is a placeholder, since its filters come from the address.
+  - **Tests:** `FacetProjectionTest`, `FacetCountsTest`, `VariationAttributeFilterTest`, `CatalogSearchPortTest` (the conformance trait), `CatalogFullTextSearchTest`, `CatalogFacetIndexQueryTest` (at most 3 queries cold and none warm, with no `wp_postmeta` or `wp_term_relationships`), `CatalogSearchEndpointTest` and `CatalogBlockTest`, plus `/catalog/offers` in `StorefrontEdgeCacheHeaderTest`. InnoDB's full-text index doesn't see uncommitted rows, so the search tests commit their fixtures and delete them afterwards.
+  - **For increment 6:**
+    - The facets' category IDs are originals, while `GET /catalog/categories` lists a translated site's categories by their own IDs with no original. Increment 6 gives the counts in the visitor's language, as the categories are listed (CTL-17); the block already maps them through the index.
+    - Names of attributes and values in the visitor's language (CTL-45).
+    - Saving a product now also writes its facets and search text and queues recounts, so its ceiling (55; 49 queries against 5a's 1% data set) is re-measured with the seeder and the benchmark.
+  - **Verified locally:**
+    - The integration suite (383 tests) passes on MariaDB 11.4 with and without Redis, and on MySQL 8.0 with WordPress 6.6 and WooCommerce 9.2 on freshly started containers.
     - The unit, architecture, contract and security suites (505 tests), PHPStan, WPCS, Deptrac, ESLint, Stylelint, Vitest (44 tests), the build and Redocly all pass.
 
 ## 11. Open questions
