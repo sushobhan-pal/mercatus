@@ -238,6 +238,23 @@ final class CategoryIndex {
 	}
 
 	/**
+	 * A category's original, the category in the site's default language, or null when it's no category.
+	 * Cached under the index's revision, so a catalog page resolves it without a query once warm.
+	 *
+	 * @param int $category_id Category, in any language.
+	 */
+	public function originalOf( int $category_id ): ?int {
+		$original = $this->cache->remember(
+			self::GROUP,
+			'original:' . $category_id . ':r' . $this->cache->revision( self::SCOPE ),
+			self::TTL,
+			fn(): int => $this->categories->byIds( array( $category_id ) )[ $category_id ]['original_id'] ?? 0
+		);
+
+		return $original > 0 ? $original : null;
+	}
+
+	/**
 	 * Some categories' rows, by category.
 	 *
 	 * @param list<int> $ids Categories, in any language.

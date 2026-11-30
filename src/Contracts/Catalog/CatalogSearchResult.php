@@ -21,11 +21,13 @@ final readonly class CatalogSearchResult {
 	 * @param string|null                $nextCursor           Cursor for the next page; null on the last page.
 	 * @param array<int, array<int, int>> $facetCounts          Attribute ID => value ID => matching products.
 	 * @param bool                       $facetCountsApproximate Whether the counts are estimates.
+	 * @param array<int, array{min: string, max: string}> $numberRanges Number attribute ID => the matches' lowest and highest values.
 	 */
 	public function __construct(
 		public array $catalogProductIds = array(),
 		public ?string $nextCursor = null,
 		public array $facetCounts = array(),
 		public bool $facetCountsApproximate = false,
+		public array $numberRanges = array(),
 	) {}
 }

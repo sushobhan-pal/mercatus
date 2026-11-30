@@ -193,7 +193,9 @@ final class OpenApiGenerator {
 	 * @return array<string, mixed>
 	 */
 	private static function responseSchema( RouteOperation $route ): array {
-		$item = $route->responseSchema ?? array();
+		$item  = $route->responseSchema ?? array();
+		$extra = is_array( $item['x-mercatus-page'] ?? null ) ? $item['x-mercatus-page'] : array();
+		unset( $item['x-mercatus-page'] );
 		if ( 'GET' !== $route->method || ! isset( $route->arguments['cursor'] ) ) {
 			return $item;
 		}
@@ -209,7 +211,7 @@ final class OpenApiGenerator {
 				'per_page'    => array( 'type' => 'integer' ),
 				'next_cursor' => array( 'type' => array( 'string', 'null' ) ),
 				'has_more'    => array( 'type' => 'boolean' ),
-			),
+			) + $extra,
 		);
 	}
 }

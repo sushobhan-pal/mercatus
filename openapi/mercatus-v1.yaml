@@ -1698,7 +1698,7 @@ paths:
   /catalog/offers:
     get:
       operationId: getCatalogOffers
-      summary: "One store's products for sale, newest first or by price"
+      summary: "Products for sale: one store's, or the whole catalog's, searched and filtered, with facet counts"
       tags:
         - catalog
       parameters:
@@ -1712,6 +1712,7 @@ paths:
             enum:
               - id
               - price
+              - relevance
         -
           name: order
           in: query
@@ -1742,12 +1743,49 @@ paths:
         -
           name: store
           in: query
-          required: true
-          description: "The store's slug or ID. 5b opens the list to the whole catalog."
+          required: false
+          description: "One store's products, by its slug or ID; without it, the whole catalog's, the marketplace's own included."
           schema:
             type: string
             minLength: 1
             maxLength: 191
+        -
+          name: search
+          in: query
+          required: false
+          description: "Words to find in names, SKUs, categories and values, ranked by relevance; words shorter than the database's index takes match names by prefix."
+          schema:
+            type: string
+            maxLength: 100
+        -
+          name: category
+          in: query
+          required: false
+          description: 'A category branch, in any language.'
+          schema:
+            type: integer
+            minimum: 1
+        -
+          name: attributes
+          in: query
+          required: false
+          description: "Filters by attribute ID: value IDs, as a list or comma-separated, any of which matches; or a number's min and max. Every attribute given must match."
+          schema:
+            type: object
+        -
+          name: min_price
+          in: query
+          required: false
+          description: 'An exact decimal: products that sell at or above it.'
+          schema:
+            type: string
+        -
+          name: max_price
+          in: query
+          required: false
+          description: 'An exact decimal: products that sell at or below it.'
+          schema:
+            type: string
       responses:
         2XX:
           description: Success.

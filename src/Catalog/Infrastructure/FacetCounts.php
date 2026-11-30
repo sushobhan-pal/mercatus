@@ -111,8 +111,11 @@ final class FacetCounts {
 			$attribute = (int) $row['attribute_id'];
 			$value     = (int) $row['value_id'];
 			if ( 0 === $attribute && $value === $category ) {
+				// The branch's total, which the categories' counts show too.
 				$counts['total'] = (int) $row['product_count'];
-				continue;
+				if ( 0 === $category ) {
+					continue;
+				}
 			}
 			if ( 0 === $value && null !== $row['min_value'] ) {
 				$counts['ranges'][ $attribute ] = array(

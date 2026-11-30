@@ -17,6 +17,8 @@ use Mercatus\Core\Catalog\Infrastructure\MediaLibrary;
 use Mercatus\Core\Catalog\Infrastructure\MediaOwners;
 use Mercatus\Core\Catalog\Infrastructure\Products;
 use Mercatus\Core\Catalog\Infrastructure\Attributes;
+use Mercatus\Core\Catalog\Infrastructure\CatalogSearch;
+use Mercatus\Core\Contracts\Catalog\CatalogSearchPort;
 use Mercatus\Core\Catalog\Infrastructure\PublicCatalog;
 use Mercatus\Core\Catalog\Infrastructure\SettingsMediaQuota;
 use Mercatus\Core\Contracts\Cache\CachePort;
@@ -210,6 +212,7 @@ final class Kernel {
 		$container->factory( MediaDirectory::class, static fn( Container $services ): MediaDirectory => $services->get( MediaLibrary::class ) );
 		$container->factory( CatalogOffers::class, static fn( Container $services ): CatalogOffers => $services->get( PublicCatalog::class ) );
 		$container->factory( AttributeDirectory::class, static fn( Container $services ): AttributeDirectory => $services->get( Attributes::class ) );
+		$container->factory( CatalogSearchPort::class, static fn( Container $services ): CatalogSearchPort => $services->get( CatalogSearch::class ) );
 		$container->factory( MediaOwnership::class, static fn( Container $services ): MediaOwnership => $services->get( MediaOwners::class ) );
 		$container->factory( MediaQuota::class, static fn( Container $services ): MediaQuota => $services->get( SettingsMediaQuota::class ) );
 		$container->factory( RateLimiter::class, static fn( Container $services ): RateLimiter => new RateLimiter( $services->get( CoordinationPort::class ), $services->get( SettingsReader::class ), static fn(): int => $services->get( Clock::class )->now()->getTimestamp() ) );

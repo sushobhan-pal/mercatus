@@ -92,7 +92,7 @@ final class FacetCountsTest extends WP_UnitTestCase {
 		$this->assertSame(
 			array(
 				'total'  => 0,
-				'values' => array(),
+				'values' => array( 0 => array( $gifts => 0 ) ),
 				'ranges' => array(),
 			),
 			self::counts()->forCategory( $gifts )

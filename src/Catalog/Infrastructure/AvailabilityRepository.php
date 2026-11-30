@@ -30,7 +30,7 @@ final class AvailabilityRepository {
 	/**
 	 * The projected columns, for SELECT.
 	 */
-	private const SELECT = 'vendor_offer_id, variation_id, location_id, catalog_product_id, vendor_id, status, is_purchasable, effective_price, min_price, max_price, stock_status, stock_quantity, name, sku, card, geo_cell, latitude, longitude, updated_at, version';
+	public const SELECT = 'vendor_offer_id, variation_id, location_id, catalog_product_id, vendor_id, status, is_purchasable, effective_price, min_price, max_price, stock_status, stock_quantity, name, sku, card, geo_cell, latitude, longitude, updated_at, version';
 
 	/**
 	 * Creates the repository.
