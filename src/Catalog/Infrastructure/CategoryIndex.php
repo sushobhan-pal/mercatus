@@ -59,6 +59,7 @@ final class CategoryIndex {
 	 * @param Clock              $clock        Clock.
 	 * @param CachePort          $cache        Cache.
 	 * @param wpdb               $db           WordPress database, for its terms.
+	 * @param FacetWalk          $walk         A moved branch's products, whose facets name its ancestors.
 	 */
 	public function __construct(
 		private CategoryRepository $categories,
@@ -69,6 +70,7 @@ final class CategoryIndex {
 		private Clock $clock,
 		private CachePort $cache,
 		private wpdb $db,
+		private FacetWalk $walk,
 	) {}
 
 	/**
@@ -99,11 +101,25 @@ final class CategoryIndex {
 		}
 		$existing = $this->categories->all();
 		$gone     = array_values( array_diff( array_keys( $existing ), array_keys( $rows ) ) );
-		$changed  = (int) $this->transactions->run(
-			function () use ( $rows, $existing, $gone ): int {
+		$moved    = array();
+		foreach ( $rows as $id => $row ) {
+			if ( $row['original_id'] === $id && isset( $existing[ $id ] ) && $existing[ $id ]['path'] !== $row['path'] ) {
+				$moved[ $id ] = $row['path'];
+			}
+		}
+		$changed = (int) $this->transactions->run(
+			function () use ( $rows, $existing, $gone, $moved ): int {
 				$changed = $this->categories->save( $rows, $existing, $gone, $this->clock->now() );
 				if ( $changed > 0 ) {
 					$this->maps->repath();
+				}
+				foreach ( $moved as $id => $path ) {
+					// The top of each moved branch: its products' facets name the branch's new ancestors.
+					$parent = CategoryPath::ids( $path );
+					array_pop( $parent );
+					if ( ! isset( $moved[ (int) end( $parent ) ] ) ) {
+						$this->walk->queue( FacetRepository::CATEGORY, $id );
+					}
 				}
 
 				return $changed;
@@ -149,6 +165,7 @@ final class CategoryIndex {
 					// The branch moved: its paths, and its translations', change in one statement.
 					$this->categories->moveBranch( $old['path'], $path, CategoryPath::depth( $path ) - CategoryPath::depth( $old['path'] ), $now );
 					$this->maps->moveBranch( $old['path'], $path );
+					$this->walk->queue( FacetRepository::CATEGORY, $term_id );
 					$old = $this->categories->byIds( array( $term_id ) )[ $term_id ] ?? null;
 				}
 				$leaf = array() === $this->categories->childIds( array( $term_id ) );

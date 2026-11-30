@@ -35,8 +35,9 @@ use Mercatus\Core\Shared\Persistence\TransactionRunner;
  * revision, under which schemas and value pages are cached (PLAT-3, PLAT-5). Attributes that mirror a shared
  * variation attribute (CTL-42) follow WooCommerce, so they can't be changed here, only placed in maps.
  *
- * Deleting or merging a value changes products' values in one statement; their facets and versions are
- * rebuilt on the bulk lane with the facets themselves (increment 5).
+ * Deleting or merging a value, or deleting an attribute, changes products' values in one statement, then walks
+ * the products whose facet rows still hold it on the bulk lane: their versions move on and their rows are
+ * rebuilt (CTL-36).
  */
 final class Attributes implements AttributeDirectory {
 
@@ -65,6 +66,7 @@ final class Attributes implements AttributeDirectory {
 	 * @param CurrentActor            $actors         The current actor.
 	 * @param Clock                   $clock          Clock.
 	 * @param CachePort               $cache          Cache.
+	 * @param FacetWalk               $walk           Products a change touched (CTL-36).
 	 */
 	public function __construct(
 		private AttributeRepository $attributes,
@@ -77,6 +79,7 @@ final class Attributes implements AttributeDirectory {
 		private CurrentActor $actors,
 		private Clock $clock,
 		private CachePort $cache,
+		private FacetWalk $walk,
 	) {}
 
 	public function attributes( string $search, ListRequest $request ): array {
@@ -186,6 +189,7 @@ final class Attributes implements AttributeDirectory {
 				$this->maps->forgetAttribute( $attribute->id );
 				$this->attributes->delete( $attribute->id );
 				$this->events->publish( 'catalog.attribute.deleted', 'attribute', $attribute->id, $attribute->version + 1, array( 'attribute_id' => $attribute->id ) );
+				$this->walk->queue( $attribute->id, 0 );
 				$this->audit->record( 'attribute.deleted', 'attribute', $attribute->id, array( 'type' => $attribute->type ) );
 			}
 		);
@@ -314,6 +318,7 @@ final class Attributes implements AttributeDirectory {
 			function () use ( $attribute, $value ): void {
 				$this->specifications->forget( $attribute->id, $value->id );
 				$this->attributes->deleteValue( $value->id );
+				$this->walk->queue( $attribute->id, $value->id );
 				$this->events->publish(
 					'catalog.attribute_value.deleted',
 					'attribute_value',
@@ -345,6 +350,7 @@ final class Attributes implements AttributeDirectory {
 			function () use ( $attribute, $value, $target ): void {
 				$this->specifications->merge( $value->id, $target->id );
 				$this->attributes->deleteValue( $value->id );
+				$this->walk->queue( $attribute->id, $value->id );
 				$this->events->publish(
 					'catalog.attribute_value.merged',
 					'attribute_value',

@@ -38,7 +38,6 @@ use Mercatus\Core\Shared\Http\ListRequest;
 use Mercatus\Core\Shared\Id\Uuid;
 use Mercatus\Core\Shared\Money\Decimal;
 use Mercatus\Core\Shared\Persistence\TransactionRunner;
-use Mercatus\Core\Shared\Projection\ProjectionRunner;
 use Mercatus\Core\Store\Infrastructure\Stores;
 use Throwable;
 
@@ -62,8 +61,7 @@ final class Products implements CatalogDirectory {
 	 * @param OfferRepository        $offers       Offers.
 	 * @param InventoryRepository    $inventory    Stock.
 	 * @param AvailabilityRepository $availability The projection's table.
-	 * @param AvailabilityProjector  $projector    The projection.
-	 * @param ProjectionRunner       $runner       The projection runner.
+	 * @param CatalogProjection  $projection   The product's rows (CTL-9, CTL-32, CTL-40).
 	 * @param WooCatalog             $woo          WooCommerce.
 	 * @param CatalogPolicy          $policy       Who may do what.
 	 * @param TransactionRunner      $transactions Transactions.
@@ -84,8 +82,7 @@ final class Products implements CatalogDirectory {
 		private OfferRepository $offers,
 		private InventoryRepository $inventory,
 		private AvailabilityRepository $availability,
-		private AvailabilityProjector $projector,
-		private ProjectionRunner $runner,
+		private CatalogProjection $projection,
 		private WooCatalog $woo,
 		private CatalogPolicy $policy,
 		private TransactionRunner $transactions,
@@ -175,7 +172,7 @@ final class Products implements CatalogDirectory {
 					$this->audit->record( 'product.created', 'product', $woo_id, array( 'product_type' => $type ) );
 					$this->termsCreated( $created['terms'], $woo_id, $vendor_id );
 					$this->scheduleSales( $woo_id, $product_id, $all_prices, $now );
-					$this->runner->rebuild( $this->projector, $product_id, false );
+					$this->projection->rebuild( $product_id, false );
 
 					return $product_id;
 				}
@@ -289,7 +286,7 @@ final class Products implements CatalogDirectory {
 				$this->audit->record( 'product.updated', 'product', $product->wooProductId, array( 'fields' => implode( ',', $fields ) ) );
 				$this->termsCreated( $result['terms'], $product->wooProductId, $offer->vendorId );
 				$this->scheduleSales( $product->wooProductId, $product->id, $all_prices, $now );
-				$this->runner->rebuild( $this->projector, $product->id, false );
+				$this->projection->rebuild( $product->id, false );
 			}
 		);
 		$this->changed( $product->id );
@@ -378,7 +375,7 @@ final class Products implements CatalogDirectory {
 					)
 				);
 				$this->audit->record( 'inventory.adjusted', 'product', $product->wooProductId, array( 'variations' => implode( ',', array_keys( $changes ) ) ) );
-				$this->runner->rebuild( $this->projector, $product->id, false );
+				$this->projection->rebuild( $product->id, false );
 			}
 		);
 		$copies = array();
@@ -501,7 +498,7 @@ final class Products implements CatalogDirectory {
 			}
 			$this->translations->sync( $product, $offer->vendorId );
 		}
-		$this->runner->rebuild( $this->projector, $product->id );
+		$this->projection->rebuild( $product->id );
 	}
 
 	/**
@@ -617,7 +614,7 @@ final class Products implements CatalogDirectory {
 						)
 					);
 					$this->audit->record( 'product.updated', 'product', $product->wooProductId, array( 'fields' => 'images' ) );
-					$this->runner->rebuild( $this->projector, $product->id, false );
+					$this->projection->rebuild( $product->id, false );
 				}
 			);
 			$this->changed( $product->id );
@@ -666,7 +663,7 @@ final class Products implements CatalogDirectory {
 					)
 				);
 				$this->audit->record( substr( $event, strlen( 'catalog.' ) ), 'product', $product->wooProductId, array( 'status' => $next ) );
-				$this->runner->rebuild( $this->projector, $product->id, false );
+				$this->projection->rebuild( $product->id, false );
 			}
 		);
 		$this->copyOrQueue( $product, fn() => $this->woo->setStatus( $product->wooProductId, WooStatus::for( $next, $offer_status, $this->storeOpen( $offer->vendorId ) ) ) );
@@ -1179,7 +1176,7 @@ final class Products implements CatalogDirectory {
 	 */
 	private function changed( int $product_id ): void {
 		$this->cache->bumpRevision( AvailabilityProjector::productScope( $product_id ) );
-		$this->projector->settle();
+		$this->projection->settle();
 	}
 
 	/**

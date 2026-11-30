@@ -26,11 +26,12 @@ final class CatalogEventSubscriber implements EventSubscriber {
 	 * @param CatalogReconciler $reconciler The reconciler.
 	 * @param OutsideEdits      $edits      Adopting new products (CTL-23).
 	 * @param CategoryIndex     $categories The category index (CTL-30).
+	 * @param FacetWalk         $walk       Products a value or category change touched (CTL-36).
 	 */
-	public function __construct( private Products $products, private StoreFollowing $following, private CatalogReconciler $reconciler, private OutsideEdits $edits, private CategoryIndex $categories ) {}
+	public function __construct( private Products $products, private StoreFollowing $following, private CatalogReconciler $reconciler, private OutsideEdits $edits, private CategoryIndex $categories, private FacetWalk $walk ) {}
 
 	public function subscribedEvents(): array {
-		return array( 'catalog.product.refresh', 'catalog.product.adopt', 'catalog.store.follow', 'catalog.reconcile.batch', 'catalog.categories.sync', 'store.store.visibility_changed', 'store.store.status_changed', 'store.store.updated' );
+		return array( 'catalog.product.refresh', 'catalog.product.adopt', 'catalog.store.follow', 'catalog.reconcile.batch', 'catalog.categories.sync', 'catalog.facets.walk', 'store.store.visibility_changed', 'store.store.status_changed', 'store.store.updated' );
 	}
 
 	public function handle( DomainEvent $event ): void {
@@ -42,6 +43,7 @@ final class CatalogEventSubscriber implements EventSubscriber {
 			'catalog.store.follow'    => $this->following->batch( $int( 'vendor_id' ), $int( 'after' ) ),
 			'catalog.reconcile.batch' => $this->reconciler->batch( is_string( $payload['walk'] ?? null ) ? $payload['walk'] : 'products', $int( 'after' ) ),
 			'catalog.categories.sync' => $this->categories->sync(),
+			'catalog.facets.walk'     => $this->walk->batch( $int( 'attribute_id' ), $int( 'value_id' ), $int( 'after' ) ),
 			// Cards carry the store's name and link (CTL-9); its logo and banner don't reach them.
 			'store.store.updated'     => array() !== array_intersect( (array) ( $payload['fields'] ?? array() ), array( 'name', 'slug' ) ) ? $this->following->queue( $int( 'store_id' ) ) : null,
 			default                   => $this->following->queue( $int( 'store_id' ) ),

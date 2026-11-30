@@ -14,7 +14,6 @@ use Mercatus\Core\Shared\Errors\DomainError;
 use Mercatus\Core\Shared\Events\EventLane;
 use Mercatus\Core\Shared\Events\EventPublisher;
 use Mercatus\Core\Shared\Persistence\TransactionRunner;
-use Mercatus\Core\Shared\Projection\ProjectionRunner;
 use Mercatus\Core\Store\Infrastructure\Stores;
 
 /**
@@ -33,8 +32,7 @@ final class StoreFollowing {
 	 * @param ProductRepository     $products     Catalog products.
 	 * @param OfferRepository       $offers       Offers.
 	 * @param WooCatalog            $woo          WooCommerce.
-	 * @param AvailabilityProjector $projector    The projection.
-	 * @param ProjectionRunner      $runner       The projection runner.
+	 * @param CatalogProjection $projection   The product's rows (CTL-9, CTL-32, CTL-40).
 	 * @param Stores                $stores       Stores.
 	 * @param TransactionRunner     $transactions Transactions.
 	 * @param EventPublisher        $events       Events.
@@ -43,8 +41,7 @@ final class StoreFollowing {
 		private ProductRepository $products,
 		private OfferRepository $offers,
 		private WooCatalog $woo,
-		private AvailabilityProjector $projector,
-		private ProjectionRunner $runner,
+		private CatalogProjection $projection,
 		private Stores $stores,
 		private TransactionRunner $transactions,
 		private EventPublisher $events,
@@ -82,7 +79,7 @@ final class StoreFollowing {
 				// Its WooCommerce product is gone: the reconciler marks it (CTL-12).
 				continue;
 			}
-			$this->runner->rebuild( $this->projector, $product->id );
+			$this->projection->rebuild( $product->id );
 		}
 		$last = end( $batch );
 		if ( self::BATCH === count( $batch ) && false !== $last ) {

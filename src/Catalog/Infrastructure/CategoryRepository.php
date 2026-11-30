@@ -10,6 +10,7 @@ declare( strict_types=1 );
 namespace Mercatus\Core\Catalog\Infrastructure;
 
 use DateTimeImmutable;
+use Mercatus\Core\Catalog\Domain\CategoryPath;
 use Mercatus\Core\Infrastructure\Database\PreparesQueries;
 use Mercatus\Core\Infrastructure\Outbox\EventPayloadSerializer;
 use Mercatus\Core\Shared\Http\ListRequest;
@@ -63,6 +64,41 @@ final class CategoryRepository {
 		}
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.NotPrepared -- integer IDs; prepared by the helper.
 		$rows = $this->db->get_results( self::prepared( $this->db, 'SELECT ' . self::COLUMNS . ' FROM %i WHERE category_id IN (', $this->table() ) . self::idList( $ids ) . ')', ARRAY_A );
+
+		return $this->keyed( $rows );
+	}
+
+	/**
+	 * Every category on the paths of these, as originals: the categories themselves and their ancestors. A
+	 * category the index doesn't know yet stands for itself.
+	 *
+	 * @param list<int> $category_ids Categories, in any language.
+	 * @return list<int>
+	 */
+	public function ancestorsOf( array $category_ids ): array {
+		$rows      = $this->byIds( $category_ids );
+		$ancestors = array();
+		foreach ( $category_ids as $id ) {
+			foreach ( isset( $rows[ $id ] ) ? CategoryPath::ids( $rows[ $id ]['path'] ) : array( $id ) as $ancestor ) {
+				$ancestors[ $ancestor ] = true;
+			}
+		}
+
+		return array_keys( $ancestors );
+	}
+
+	/**
+	 * Every language's rows of some original categories.
+	 *
+	 * @param list<int> $original_ids Originals.
+	 * @return array<int, CategoryRow>
+	 */
+	public function byOriginals( array $original_ids ): array {
+		if ( array() === $original_ids ) {
+			return array();
+		}
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.NotPrepared -- integer IDs; prepared by the helper.
+		$rows = $this->db->get_results( self::prepared( $this->db, 'SELECT ' . self::COLUMNS . ' FROM %i WHERE original_id IN (', $this->table() ) . self::idList( $original_ids ) . ')', ARRAY_A );
 
 		return $this->keyed( $rows );
 	}

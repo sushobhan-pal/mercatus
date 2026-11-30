@@ -26,7 +26,6 @@ use Mercatus\Core\Shared\Events\EventPublisher;
 use Mercatus\Core\Shared\Id\Uuid;
 use Mercatus\Core\Shared\Money\Decimal;
 use Mercatus\Core\Shared\Persistence\TransactionRunner;
-use Mercatus\Core\Shared\Projection\ProjectionRunner;
 use Mercatus\Core\Store\Infrastructure\Stores;
 use Throwable;
 
@@ -72,8 +71,7 @@ final class OutsideEdits {
 	 * @param OfferRepository       $offers       Offers.
 	 * @param InventoryRepository   $inventory    Stock.
 	 * @param WooCatalog            $woo          WooCommerce.
-	 * @param AvailabilityProjector $projector    The projection.
-	 * @param ProjectionRunner      $runner       The projection runner.
+	 * @param CatalogProjection $projection   The product's rows (CTL-9, CTL-32, CTL-40).
 	 * @param TransactionRunner     $transactions Transactions.
 	 * @param EventPublisher        $events       Events.
 	 * @param AuditLog              $audit        Audit log.
@@ -88,8 +86,7 @@ final class OutsideEdits {
 		private OfferRepository $offers,
 		private InventoryRepository $inventory,
 		private WooCatalog $woo,
-		private AvailabilityProjector $projector,
-		private ProjectionRunner $runner,
+		private CatalogProjection $projection,
 		private TransactionRunner $transactions,
 		private EventPublisher $events,
 		private AuditLog $audit,
@@ -259,7 +256,7 @@ final class OutsideEdits {
 					)
 				);
 				$this->audit->record( 'product.deleted', 'product', $product->wooProductId, array( 'outside' => 'yes' ) );
-				$this->runner->rebuild( $this->projector, $product->id, false );
+				$this->projection->rebuild( $product->id, false );
 			}
 		);
 		$this->changed( $product );
@@ -494,7 +491,7 @@ final class OutsideEdits {
 			throw $error;
 		}
 		$this->cache->bumpRevision( AvailabilityProjector::productScope( $product_id ) );
-		$this->projector->settle();
+		$this->projection->settle();
 
 		return true;
 	}
@@ -625,6 +622,6 @@ final class OutsideEdits {
 	 */
 	private function changed( Product $product ): void {
 		$this->cache->bumpRevision( AvailabilityProjector::productScope( $product->id ) );
-		$this->projector->settle();
+		$this->projection->settle();
 	}
 }
