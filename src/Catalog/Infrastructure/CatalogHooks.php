@@ -39,7 +39,7 @@ final class CatalogHooks implements ModuleHooks {
 	 * @param Stores            $stores     Stores, for the marketplace's location.
 	 * @param CatalogBlocks     $blocks     The storefront's blocks.
 	 */
-	public function __construct( private SkuRule $skus, private MediaLibrary $media, private OutsideEdits $edits, private CatalogStorefront $storefront, private CatalogReconciler $reconciler, private Stores $stores, private CatalogBlocks $blocks, private CategoryIndex $categories ) {}
+	public function __construct( private SkuRule $skus, private MediaLibrary $media, private OutsideEdits $edits, private CatalogStorefront $storefront, private CatalogReconciler $reconciler, private Stores $stores, private CatalogBlocks $blocks, private CategoryIndex $categories, private SpecificationsTab $specifications ) {}
 
 	public function register(): void {
 		add_filter( 'wc_product_has_unique_sku', array( $this->skus, 'taken' ), 10, 3 );
@@ -78,6 +78,10 @@ final class CatalogHooks implements ModuleHooks {
 		foreach ( array( 'added_term_meta', 'updated_term_meta', 'deleted_term_meta' ) as $meta ) {
 			add_action( $meta, array( $this, 'termMetaChanged' ), 10, 3 );
 		}
+		add_filter( 'woocommerce_product_data_tabs', array( $this->specifications, 'tabs' ) );
+		add_action( 'woocommerce_product_data_panels', array( $this->specifications, 'panel' ) );
+		// After WooCommerce saved the product, so its categories are the new ones.
+		add_action( 'woocommerce_process_product_meta', array( $this->specifications, 'save' ), 20 );
 	}
 
 	/**

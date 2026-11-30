@@ -374,6 +374,7 @@ final class CatalogRoutes implements RouteProvider {
 					'mercatus_store_unknown'          => array( 404, __( 'There is no such store.', 'mercatus' ) ),
 					'mercatus_product_invalid'        => array( 422, __( 'Please check the highlighted field.', 'mercatus' ) ),
 					'mercatus_product_incomplete'     => array( 422, __( 'Add a name and a price before publishing.', 'mercatus' ) ),
+					'mercatus_product_specifications_missing' => array( 422, __( 'Fill in the attributes this product’s categories require.', 'mercatus' ) ),
 					'mercatus_inventory_invalid'      => array( 422, __( 'Please check the stock change.', 'mercatus' ) ),
 					'mercatus_product_sku_taken'      => array( 409, __( 'You already use that SKU on another product.', 'mercatus' ) ),
 					'mercatus_product_not_editable'   => array( 409, __( 'A product in the trash can’t be changed.', 'mercatus' ) ),
@@ -597,7 +598,7 @@ final class CatalogRoutes implements RouteProvider {
 	 * @return array<string, array<string, mixed>>
 	 */
 	private static function productArgs( bool $creating ): array {
-		$args = array(
+		$args                   = array(
 			'name'              => array(
 				'type'      => 'string',
 				'maxLength' => CatalogFields::NAME_MAX,
@@ -646,6 +647,12 @@ final class CatalogRoutes implements RouteProvider {
 				'items'       => array( 'type' => 'object' ),
 				'description' => 'A variable product\'s variations, the complete list: id (for an existing one), attributes, sku, description, virtual, dimensions, enabled, image_id (one of your images, or 0) and prices.',
 			),
+		);
+		$args['specifications'] = array(
+			'type'                 => 'object',
+			'maxProperties'        => CatalogFields::SPECIFICATIONS_MAX,
+			'additionalProperties' => true,
+			'description'          => 'Tier 2 values by attribute ID, which the schema of the product\'s categories must allow: a value ID or a list of them, a new value\'s name for a select, a number, true or false for yes or no, or null to remove it. A change sets only the attributes it names.',
 		);
 		if ( ! $creating ) {
 			$args['translations'] = array(
@@ -830,6 +837,26 @@ final class CatalogRoutes implements RouteProvider {
 					'type'        => 'object',
 					'required'    => false,
 					'description' => 'With a multilingual plugin: each other language\'s translation (its id once it exists, its own text and its variations\' descriptions).',
+				),
+				'specifications'    => array(
+					'type'        => 'array',
+					'description' => 'Tier 2 values by attribute: each value with its name, or a number (CTL-36).',
+					'items'       => Schema::object(
+						array(
+							'attribute_id' => array( 'type' => 'integer' ),
+							'values'       => array(
+								'type'  => 'array',
+								'items' => Schema::object(
+									array(
+										'id'   => array( 'type' => 'integer' ),
+										'slug' => array( 'type' => 'string' ),
+										'name' => array( 'type' => 'string' ),
+									)
+								),
+							),
+							'number'       => array( 'type' => array( 'string', 'null' ) ),
+						)
+					),
 				),
 				'created_at'        => array( 'type' => 'string' ),
 				'updated_at'        => array( 'type' => 'string' ),

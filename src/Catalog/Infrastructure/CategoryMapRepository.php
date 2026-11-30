@@ -104,6 +104,28 @@ final class CategoryMapRepository {
 	}
 
 	/**
+	 * The maps on several categories' paths, with their attributes: the schema of a product in all of them.
+	 *
+	 * @param list<int> $category_ids Categories, in any language.
+	 * @return list<array{attribute: Attribute, is_required: bool}>
+	 */
+	public function forCategories( array $category_ids ): array {
+		if ( array() === $category_ids ) {
+			return array();
+		}
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.NotPrepared -- integer IDs appended after preparing.
+		$rows = $this->db->get_results( self::prepared( $this->db, 'SELECT DISTINCT m.attribute_id, m.is_required, a.id, a.slug, a.name, a.i18n, a.type, a.unit, a.is_filterable, a.woo_attribute_id, a.sort_order, a.version FROM %i c JOIN %i m ON c.path LIKE CONCAT(m.category_path, %s) JOIN %i a ON a.id = m.attribute_id WHERE c.category_id IN (', $this->db->prefix . 'mercatus_categories', $this->table(), '%', $this->db->prefix . 'mercatus_attributes' ) . self::idList( $category_ids ) . ')', ARRAY_A );
+
+		return array_map(
+			static fn( array $row ): array => array(
+				'attribute'   => Attribute::fromArray( $row ),
+				'is_required' => '1' === (string) $row['is_required'],
+			),
+			$rows
+		);
+	}
+
+	/**
 	 * Takes a moved branch's maps along.
 	 *
 	 * @param string $from The branch's old path.

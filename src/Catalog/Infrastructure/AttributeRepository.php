@@ -237,6 +237,19 @@ final class AttributeRepository {
 	}
 
 	/**
+	 * An attribute's value with a slug.
+	 *
+	 * @param int    $attribute_id Attribute.
+	 * @param string $slug         Slug.
+	 */
+	public function valueBySlug( int $attribute_id, string $slug ): ?AttributeValue {
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery -- the module's own table.
+		$row = $this->db->get_row( self::prepared( $this->db, 'SELECT ' . self::VALUE . ' FROM %i WHERE attribute_id = %d AND slug = %s LIMIT 1', $this->values(), $attribute_id, $slug ), ARRAY_A );
+
+		return is_array( $row ) ? AttributeValue::fromArray( $row ) : null;
+	}
+
+	/**
 	 * Whether one of an attribute's values uses a slug.
 	 *
 	 * @param int    $attribute_id Attribute.

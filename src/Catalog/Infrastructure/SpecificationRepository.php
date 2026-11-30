@@ -12,6 +12,7 @@ namespace Mercatus\Core\Catalog\Infrastructure;
 use DateTimeImmutable;
 use Mercatus\Core\Infrastructure\Database\PreparesQueries;
 use Mercatus\Core\Infrastructure\Outbox\EventPayloadSerializer;
+use Mercatus\Core\Shared\Money\Decimal;
 use wpdb;
 
 /**
@@ -42,7 +43,7 @@ final class SpecificationRepository {
 		foreach ( is_array( $rows ) ? $rows : array() as $row ) {
 			$attribute_id = (int) $row['attribute_id'];
 			if ( null !== $row['numeric_value'] ) {
-				$values[ $attribute_id ] = (string) $row['numeric_value'];
+				$values[ $attribute_id ] = Decimal::of( (string) $row['numeric_value'] )->toString();
 				continue;
 			}
 			$ids                     = $values[ $attribute_id ] ?? array();

@@ -51,7 +51,7 @@ final class ProductInput {
 	/**
 	 * Fields a change may name; `type` and `stock` only when creating.
 	 */
-	public const FIELDS = array( 'type', 'name', 'description', 'short_description', 'sku', 'virtual', 'weight', 'length', 'width', 'height', 'categories', 'tags', 'images', 'regular_price', 'sale_price', 'sale_starts_at', 'sale_ends_at', 'attributes', 'variations', 'stock', 'translations' );
+	public const FIELDS = array( 'type', 'name', 'description', 'short_description', 'sku', 'virtual', 'weight', 'length', 'width', 'height', 'categories', 'tags', 'images', 'regular_price', 'sale_price', 'sale_starts_at', 'sale_ends_at', 'attributes', 'variations', 'stock', 'translations', 'specifications' );
 
 	/**
 	 * What a translation of its own holds (CTL-25); everything else is shared with the original.
@@ -59,6 +59,18 @@ final class ProductInput {
 	public const TRANSLATED = array( 'name', 'short_description', 'description', 'slug', 'variations' );
 
 	public const SLUG_MAX = 200;
+
+	/**
+	 * Most attributes a change may give values for (CTL-36).
+	 */
+	public const SPECIFICATIONS_MAX = 200;
+
+	/**
+	 * Most values one attribute may have on a product.
+	 */
+	public const SPECIFICATION_VALUES_MAX = 50;
+
+	private const SPECIFICATION_TEXT_MAX = 100;
 
 	/**
 	 * Fields a variation may name.
@@ -99,6 +111,7 @@ final class ProductInput {
 				'variations' === $field                       => Product::VARIABLE === $type ? self::variations( $value, $creating ) : throw self::invalid( $field ),
 				'stock' === $field                            => $creating && Product::SIMPLE === $type ? self::stock( $value ) : throw self::invalid( $field ),
 				'translations' === $field                     => ! $creating ? self::translations( $value ) : throw self::invalid( $field ),
+				'specifications' === $field                   => self::specifications( $value ),
 				default                                       => throw self::invalid( $field ),
 			};
 		}
@@ -113,6 +126,52 @@ final class ProductInput {
 		}
 
 		return $valid;
+	}
+
+	/**
+	 * Specifications by attribute ID, in their shape only; the schema of the product's categories decides the
+	 * rest (CTL-36). Each is a value ID, a value's name, a list of those, a number, yes or no, or null to remove
+	 * it; '' removes it too.
+	 *
+	 * @param mixed $value Value.
+	 * @return array<int, int|string|bool|list<int|string>|null>
+	 * @throws DomainError When it doesn't fit.
+	 */
+	private static function specifications( mixed $value ): array {
+		if ( ! is_array( $value ) || count( $value ) > self::SPECIFICATIONS_MAX ) {
+			throw self::invalid( 'specifications' );
+		}
+		$valid = array();
+		foreach ( $value as $attribute_id => $given ) {
+			$id = is_int( $attribute_id ) ? $attribute_id : 0;
+			if ( $id <= 0 ) {
+				throw self::invalid( 'specifications' );
+			}
+			$valid[ $id ] = match ( true ) {
+				null === $given, '' === $given          => null,
+				is_bool( $given ), is_int( $given )     => $given,
+				is_float( $given )                      => (string) $given,
+				is_string( $given )                     => self::specificationText( $given ),
+				is_array( $given ) && array_is_list( $given ) && array() !== $given && count( $given ) <= self::SPECIFICATION_VALUES_MAX => array_map( static fn( mixed $item ): int|string => is_int( $item ) ? $item : self::specificationText( $item ), $given ),
+				default                                 => throw self::invalid( 'specifications' ),
+			};
+		}
+
+		return $valid;
+	}
+
+	/**
+	 * A value's name or a number, as text.
+	 *
+	 * @param mixed $text Text.
+	 * @throws DomainError When it doesn't fit.
+	 */
+	private static function specificationText( mixed $text ): string {
+		if ( ! is_string( $text ) || '' === trim( $text ) || mb_strlen( $text ) > self::SPECIFICATION_TEXT_MAX ) {
+			throw self::invalid( 'specifications' );
+		}
+
+		return trim( $text );
 	}
 
 	/**

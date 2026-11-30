@@ -2870,6 +2870,37 @@ paths:
                   translations:
                     type: object
                     description: "With a multilingual plugin: each other language's translation (its id once it exists, its own text and its variations' descriptions)."
+                  specifications:
+                    type: array
+                    description: 'Tier 2 values by attribute: each value with its name, or a number (CTL-36).'
+                    items:
+                      type: object
+                      properties:
+                        attribute_id:
+                          type: integer
+                        values:
+                          type: array
+                          items:
+                            type: object
+                            properties:
+                              id:
+                                type: integer
+                              slug:
+                                type: string
+                              name:
+                                type: string
+                            required:
+                              - id
+                              - slug
+                              - name
+                        number:
+                          type:
+                            - string
+                            - 'null'
+                      required:
+                        - attribute_id
+                        - values
+                        - number
                   created_at:
                     type: string
                   updated_at:
@@ -2905,6 +2936,7 @@ paths:
                   - sale_ends_at
                   - effective_price
                   - url
+                  - specifications
                   - created_at
                   - updated_at
                   - version
@@ -3150,6 +3182,37 @@ paths:
                         translations:
                           description: 'From a create only.'
                           type: object
+                        specifications:
+                          description: 'From a create only.'
+                          type: array
+                          items:
+                            type: object
+                            properties:
+                              attribute_id:
+                                type: integer
+                              values:
+                                type: array
+                                items:
+                                  type: object
+                                  properties:
+                                    id:
+                                      type: integer
+                                    slug:
+                                      type: string
+                                    name:
+                                      type: string
+                                  required:
+                                    - id
+                                    - slug
+                                    - name
+                              number:
+                                type:
+                                  - string
+                                  - 'null'
+                            required:
+                              - attribute_id
+                              - values
+                              - number
                         created_at:
                           description: 'From a create only.'
                           type: string
@@ -3242,6 +3305,11 @@ paths:
                   items:
                     type: object
                   description: "A variable product's variations, the complete list: id (for an existing one), attributes, sku, description, virtual, dimensions, enabled, image_id (one of your images, or 0) and prices."
+                specifications:
+                  type: object
+                  maxProperties: 200
+                  additionalProperties: true
+                  description: "Tier 2 values by attribute ID, which the schema of the product's categories must allow: a value ID or a list of them, a new value's name for a select, a number, true or false for yes or no, or null to remove it. A change sets only the attributes it names."
                 weight:
                   type: string
                   description: "A decimal, or ''."
@@ -3431,6 +3499,37 @@ paths:
                   translations:
                     description: 'From a create only.'
                     type: object
+                  specifications:
+                    description: 'From a create only.'
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        attribute_id:
+                          type: integer
+                        values:
+                          type: array
+                          items:
+                            type: object
+                            properties:
+                              id:
+                                type: integer
+                              slug:
+                                type: string
+                              name:
+                                type: string
+                            required:
+                              - id
+                              - slug
+                              - name
+                        number:
+                          type:
+                            - string
+                            - 'null'
+                      required:
+                        - attribute_id
+                        - values
+                        - number
                   created_at:
                     description: 'From a create only.'
                     type: string
@@ -3596,6 +3695,37 @@ paths:
                   translations:
                     type: object
                     description: "With a multilingual plugin: each other language's translation (its id once it exists, its own text and its variations' descriptions)."
+                  specifications:
+                    type: array
+                    description: 'Tier 2 values by attribute: each value with its name, or a number (CTL-36).'
+                    items:
+                      type: object
+                      properties:
+                        attribute_id:
+                          type: integer
+                        values:
+                          type: array
+                          items:
+                            type: object
+                            properties:
+                              id:
+                                type: integer
+                              slug:
+                                type: string
+                              name:
+                                type: string
+                            required:
+                              - id
+                              - slug
+                              - name
+                        number:
+                          type:
+                            - string
+                            - 'null'
+                      required:
+                        - attribute_id
+                        - values
+                        - number
                   created_at:
                     type: string
                   updated_at:
@@ -3631,6 +3761,7 @@ paths:
                   - sale_ends_at
                   - effective_price
                   - url
+                  - specifications
                   - created_at
                   - updated_at
                   - version
@@ -3782,6 +3913,37 @@ paths:
                   translations:
                     type: object
                     description: "With a multilingual plugin: each other language's translation (its id once it exists, its own text and its variations' descriptions)."
+                  specifications:
+                    type: array
+                    description: 'Tier 2 values by attribute: each value with its name, or a number (CTL-36).'
+                    items:
+                      type: object
+                      properties:
+                        attribute_id:
+                          type: integer
+                        values:
+                          type: array
+                          items:
+                            type: object
+                            properties:
+                              id:
+                                type: integer
+                              slug:
+                                type: string
+                              name:
+                                type: string
+                            required:
+                              - id
+                              - slug
+                              - name
+                        number:
+                          type:
+                            - string
+                            - 'null'
+                      required:
+                        - attribute_id
+                        - values
+                        - number
                   created_at:
                     type: string
                   updated_at:
@@ -3817,6 +3979,7 @@ paths:
                   - sale_ends_at
                   - effective_price
                   - url
+                  - specifications
                   - created_at
                   - updated_at
                   - version
@@ -3888,6 +4051,11 @@ paths:
                   items:
                     type: object
                   description: "A variable product's variations, the complete list: id (for an existing one), attributes, sku, description, virtual, dimensions, enabled, image_id (one of your images, or 0) and prices."
+                specifications:
+                  type: object
+                  maxProperties: 200
+                  additionalProperties: true
+                  description: "Tier 2 values by attribute ID, which the schema of the product's categories must allow: a value ID or a list of them, a new value's name for a select, a number, true or false for yes or no, or null to remove it. A change sets only the attributes it names."
                 translations:
                   type: object
                   description: "With a multilingual plugin: translations by the site's other languages, each with name, short_description, description, slug and variations (id and description). A new one is created and linked."
@@ -4047,6 +4215,37 @@ paths:
                   translations:
                     type: object
                     description: "With a multilingual plugin: each other language's translation (its id once it exists, its own text and its variations' descriptions)."
+                  specifications:
+                    type: array
+                    description: 'Tier 2 values by attribute: each value with its name, or a number (CTL-36).'
+                    items:
+                      type: object
+                      properties:
+                        attribute_id:
+                          type: integer
+                        values:
+                          type: array
+                          items:
+                            type: object
+                            properties:
+                              id:
+                                type: integer
+                              slug:
+                                type: string
+                              name:
+                                type: string
+                            required:
+                              - id
+                              - slug
+                              - name
+                        number:
+                          type:
+                            - string
+                            - 'null'
+                      required:
+                        - attribute_id
+                        - values
+                        - number
                   created_at:
                     type: string
                   updated_at:
@@ -4082,6 +4281,7 @@ paths:
                   - sale_ends_at
                   - effective_price
                   - url
+                  - specifications
                   - created_at
                   - updated_at
                   - version
@@ -4234,6 +4434,37 @@ paths:
                   translations:
                     type: object
                     description: "With a multilingual plugin: each other language's translation (its id once it exists, its own text and its variations' descriptions)."
+                  specifications:
+                    type: array
+                    description: 'Tier 2 values by attribute: each value with its name, or a number (CTL-36).'
+                    items:
+                      type: object
+                      properties:
+                        attribute_id:
+                          type: integer
+                        values:
+                          type: array
+                          items:
+                            type: object
+                            properties:
+                              id:
+                                type: integer
+                              slug:
+                                type: string
+                              name:
+                                type: string
+                            required:
+                              - id
+                              - slug
+                              - name
+                        number:
+                          type:
+                            - string
+                            - 'null'
+                      required:
+                        - attribute_id
+                        - values
+                        - number
                   created_at:
                     type: string
                   updated_at:
@@ -4269,6 +4500,7 @@ paths:
                   - sale_ends_at
                   - effective_price
                   - url
+                  - specifications
                   - created_at
                   - updated_at
                   - version
@@ -4421,6 +4653,37 @@ paths:
                   translations:
                     type: object
                     description: "With a multilingual plugin: each other language's translation (its id once it exists, its own text and its variations' descriptions)."
+                  specifications:
+                    type: array
+                    description: 'Tier 2 values by attribute: each value with its name, or a number (CTL-36).'
+                    items:
+                      type: object
+                      properties:
+                        attribute_id:
+                          type: integer
+                        values:
+                          type: array
+                          items:
+                            type: object
+                            properties:
+                              id:
+                                type: integer
+                              slug:
+                                type: string
+                              name:
+                                type: string
+                            required:
+                              - id
+                              - slug
+                              - name
+                        number:
+                          type:
+                            - string
+                            - 'null'
+                      required:
+                        - attribute_id
+                        - values
+                        - number
                   created_at:
                     type: string
                   updated_at:
@@ -4456,6 +4719,7 @@ paths:
                   - sale_ends_at
                   - effective_price
                   - url
+                  - specifications
                   - created_at
                   - updated_at
                   - version
@@ -5182,6 +5446,37 @@ paths:
                   translations:
                     type: object
                     description: "With a multilingual plugin: each other language's translation (its id once it exists, its own text and its variations' descriptions)."
+                  specifications:
+                    type: array
+                    description: 'Tier 2 values by attribute: each value with its name, or a number (CTL-36).'
+                    items:
+                      type: object
+                      properties:
+                        attribute_id:
+                          type: integer
+                        values:
+                          type: array
+                          items:
+                            type: object
+                            properties:
+                              id:
+                                type: integer
+                              slug:
+                                type: string
+                              name:
+                                type: string
+                            required:
+                              - id
+                              - slug
+                              - name
+                        number:
+                          type:
+                            - string
+                            - 'null'
+                      required:
+                        - attribute_id
+                        - values
+                        - number
                   created_at:
                     type: string
                   updated_at:
@@ -5217,6 +5512,7 @@ paths:
                   - sale_ends_at
                   - effective_price
                   - url
+                  - specifications
                   - created_at
                   - updated_at
                   - version
@@ -5370,6 +5666,37 @@ paths:
                   translations:
                     type: object
                     description: "With a multilingual plugin: each other language's translation (its id once it exists, its own text and its variations' descriptions)."
+                  specifications:
+                    type: array
+                    description: 'Tier 2 values by attribute: each value with its name, or a number (CTL-36).'
+                    items:
+                      type: object
+                      properties:
+                        attribute_id:
+                          type: integer
+                        values:
+                          type: array
+                          items:
+                            type: object
+                            properties:
+                              id:
+                                type: integer
+                              slug:
+                                type: string
+                              name:
+                                type: string
+                            required:
+                              - id
+                              - slug
+                              - name
+                        number:
+                          type:
+                            - string
+                            - 'null'
+                      required:
+                        - attribute_id
+                        - values
+                        - number
                   created_at:
                     type: string
                   updated_at:
@@ -5405,6 +5732,7 @@ paths:
                   - sale_ends_at
                   - effective_price
                   - url
+                  - specifications
                   - created_at
                   - updated_at
                   - version
@@ -5572,6 +5900,37 @@ paths:
                   translations:
                     type: object
                     description: "With a multilingual plugin: each other language's translation (its id once it exists, its own text and its variations' descriptions)."
+                  specifications:
+                    type: array
+                    description: 'Tier 2 values by attribute: each value with its name, or a number (CTL-36).'
+                    items:
+                      type: object
+                      properties:
+                        attribute_id:
+                          type: integer
+                        values:
+                          type: array
+                          items:
+                            type: object
+                            properties:
+                              id:
+                                type: integer
+                              slug:
+                                type: string
+                              name:
+                                type: string
+                            required:
+                              - id
+                              - slug
+                              - name
+                        number:
+                          type:
+                            - string
+                            - 'null'
+                      required:
+                        - attribute_id
+                        - values
+                        - number
                   created_at:
                     type: string
                   updated_at:
@@ -5607,6 +5966,7 @@ paths:
                   - sale_ends_at
                   - effective_price
                   - url
+                  - specifications
                   - created_at
                   - updated_at
                   - version
@@ -5774,6 +6134,37 @@ paths:
                   translations:
                     type: object
                     description: "With a multilingual plugin: each other language's translation (its id once it exists, its own text and its variations' descriptions)."
+                  specifications:
+                    type: array
+                    description: 'Tier 2 values by attribute: each value with its name, or a number (CTL-36).'
+                    items:
+                      type: object
+                      properties:
+                        attribute_id:
+                          type: integer
+                        values:
+                          type: array
+                          items:
+                            type: object
+                            properties:
+                              id:
+                                type: integer
+                              slug:
+                                type: string
+                              name:
+                                type: string
+                            required:
+                              - id
+                              - slug
+                              - name
+                        number:
+                          type:
+                            - string
+                            - 'null'
+                      required:
+                        - attribute_id
+                        - values
+                        - number
                   created_at:
                     type: string
                   updated_at:
@@ -5809,6 +6200,7 @@ paths:
                   - sale_ends_at
                   - effective_price
                   - url
+                  - specifications
                   - created_at
                   - updated_at
                   - version
