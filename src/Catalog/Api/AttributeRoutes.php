@@ -607,6 +607,11 @@ final class AttributeRoutes {
 					'items' => Schema::object(
 						array(
 							'attribute_id' => array( 'type' => 'integer' ),
+							'name'         => array( 'type' => 'string' ),
+							'type'         => array(
+								'type' => 'string',
+								'enum' => AttributeFields::TYPES,
+							),
 							'is_required'  => array( 'type' => 'boolean' ),
 							'sort_order'   => array( 'type' => 'integer' ),
 						)

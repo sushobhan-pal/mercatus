@@ -24,6 +24,7 @@ final class CatalogMenu implements DashboardMenuProvider {
 			new MenuItem( 'products', __( 'Products', 'mercatus' ), 'products', Access::Tenant, position: 14 ),
 			new MenuItem( 'media', __( 'Media', 'mercatus' ), 'media', Access::Tenant, position: 15 ),
 			new MenuItem( 'moderation', __( 'Moderation', 'mercatus' ), 'moderation', Access::Admin, CatalogAccess::MODERATE, position: 34 ),
+			new MenuItem( 'attributes', __( 'Attributes', 'mercatus' ), 'attributes', Access::Admin, CatalogAccess::MANAGE_ATTRIBUTES, position: 35 ),
 		);
 	}
 }

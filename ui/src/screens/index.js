@@ -4,6 +4,7 @@
  */
 import ApiClients from './ApiClients';
 import Applications from './Applications';
+import Attributes from './Attributes';
 import Managers from './Managers';
 import Media from './Media';
 import Moderation from './Moderation';
@@ -24,6 +25,7 @@ const screens = {
 	products: Products,
 	media: Media,
 	moderation: Moderation,
+	attributes: Attributes,
 	'api-clients': ApiClients,
 	managers: Managers,
 	modules: Modules,

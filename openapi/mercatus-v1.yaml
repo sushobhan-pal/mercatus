@@ -1929,12 +1929,23 @@ paths:
                       properties:
                         attribute_id:
                           type: integer
+                        name:
+                          type: string
+                        type:
+                          type: string
+                          enum:
+                            - select
+                            - multiselect
+                            - number
+                            - boolean
                         is_required:
                           type: boolean
                         sort_order:
                           type: integer
                       required:
                         - attribute_id
+                        - name
+                        - type
                         - is_required
                         - sort_order
                 required:
@@ -1998,12 +2009,23 @@ paths:
                       properties:
                         attribute_id:
                           type: integer
+                        name:
+                          type: string
+                        type:
+                          type: string
+                          enum:
+                            - select
+                            - multiselect
+                            - number
+                            - boolean
                         is_required:
                           type: boolean
                         sort_order:
                           type: integer
                       required:
                         - attribute_id
+                        - name
+                        - type
                         - is_required
                         - sort_order
                 required:

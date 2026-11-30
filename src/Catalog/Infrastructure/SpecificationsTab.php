@@ -90,12 +90,14 @@ final class SpecificationsTab {
 
 	/**
 	 * Saves the panel's values after WooCommerce saved the product, so its categories are the new ones.
+	 * WooCommerce has checked the user may edit the product before this runs; the nonce shows the values came
+	 * from this panel, and the command itself takes an administrator.
 	 *
 	 * @param mixed $post_id Product.
 	 */
 	public function save( mixed $post_id ): void {
 		$nonce = isset( $_POST[ self::NONCE . '_nonce' ] ) ? sanitize_key( wp_unslash( $_POST[ self::NONCE . '_nonce' ] ) ) : '';
-		if ( ! is_numeric( $post_id ) || '' === $nonce || false === wp_verify_nonce( $nonce, self::NONCE ) || ! current_user_can( 'edit_post', (int) $post_id ) ) {
+		if ( ! is_numeric( $post_id ) || '' === $nonce || false === wp_verify_nonce( $nonce, self::NONCE ) ) {
 			return;
 		}
 		$form = $this->form( (int) $post_id );

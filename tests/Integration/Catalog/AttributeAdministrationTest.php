@@ -181,11 +181,15 @@ final class AttributeAdministrationTest extends WP_UnitTestCase {
 			array(
 				array(
 					'attribute_id' => $material['id'],
+					'name'         => 'Material',
+					'type'         => 'select',
 					'is_required'  => true,
 					'sort_order'   => 0,
 				),
 				array(
 					'attribute_id' => $size['id'],
+					'name'         => 'Size',
+					'type'         => 'number',
 					'is_required'  => false,
 					'sort_order'   => 1,
 				),

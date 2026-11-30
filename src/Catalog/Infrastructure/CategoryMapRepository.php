@@ -33,18 +33,20 @@ final class CategoryMapRepository {
 	public function __construct( private wpdb $db ) {}
 
 	/**
-	 * A category's own map, in order.
+	 * A category's own map, in order, with each attribute's name and type.
 	 *
 	 * @param int $category_id Original category.
-	 * @return list<array{attribute_id: int, is_required: bool, sort_order: int}>
+	 * @return list<array{attribute_id: int, name: string, type: string, is_required: bool, sort_order: int}>
 	 */
 	public function forCategory( int $category_id ): array {
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery -- the module's own table.
-		$rows = $this->db->get_results( self::prepared( $this->db, 'SELECT attribute_id, is_required, sort_order FROM %i WHERE category_id = %d ORDER BY sort_order, attribute_id', $this->table(), $category_id ), ARRAY_A );
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery -- the module's own tables.
+		$rows = $this->db->get_results( self::prepared( $this->db, 'SELECT m.attribute_id, a.name, a.type, m.is_required, m.sort_order FROM %i m JOIN %i a ON a.id = m.attribute_id WHERE m.category_id = %d ORDER BY m.sort_order, m.attribute_id', $this->table(), $this->db->prefix . 'mercatus_attributes', $category_id ), ARRAY_A );
 
 		return array_map(
 			static fn( array $row ): array => array(
 				'attribute_id' => (int) $row['attribute_id'],
+				'name'         => (string) $row['name'],
+				'type'         => (string) $row['type'],
 				'is_required'  => '1' === (string) $row['is_required'],
 				'sort_order'   => (int) $row['sort_order'],
 			),

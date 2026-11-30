@@ -9,6 +9,7 @@ declare( strict_types=1 );
 
 namespace Mercatus\Core\Tests\Integration\Catalog;
 
+use Mercatus\Core\Catalog\Infrastructure\Products;
 use Mercatus\Core\Catalog\Infrastructure\Specifications;
 use Mercatus\Core\Catalog\Infrastructure\SpecificationsTab;
 use WC_Product_Simple;
@@ -150,6 +151,7 @@ final class ProductSpecificationsTest extends WP_UnitTestCase {
 		self::drainOutbox();
 		wp_set_current_user( $this->userAs( 'administrator' ) );
 		$tab = self::kernel()->container()->get( SpecificationsTab::class );
+		$this->assertGreaterThan( 0, self::kernel()->container()->get( Products::class )->catalogId( $product->get_id() ), 'Adopted as the marketplace\'s own.' );
 
 		$_POST[ SpecificationsTab::NONCE . '_nonce' ] = wp_create_nonce( SpecificationsTab::NONCE );
 		$_POST['mercatus_specifications']             = array(

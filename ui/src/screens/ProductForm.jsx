@@ -1,7 +1,7 @@
 /**
- * A vendor's product form (CTL-14, CTL-19, CTL-21, CTL-22): details, images, prices with an optional scheduled
- * sale, categories and tags, a variable product's attributes and variations with their images, and a new simple
- * product's first stock.
+ * A vendor's product form (CTL-14, CTL-19, CTL-21, CTL-22, CTL-36): details, images, prices with an optional
+ * scheduled sale, categories with their specifications, tags, a variable product's attributes and variations with
+ * their images, and a new simple product's first stock.
  */
 import {
 	Button,
@@ -15,6 +15,10 @@ import {
 import { useState } from '@wordpress/element';
 import { __, sprintf } from '@wordpress/i18n';
 import CategoryPicker from '../components/CategoryPicker';
+import Specifications, {
+	specificationChanges,
+	specificationValues,
+} from '../components/Specifications';
 import { toImage } from '../components/media';
 import MediaPicker from '../components/MediaPicker';
 
@@ -101,6 +105,7 @@ export function valuesOf( product ) {
 		),
 		virtual: product.virtual ?? false,
 		categories: product.categories ?? [],
+		specifications: specificationValues( product.specifications ),
 		tags: product.tags ?? [],
 		images: product.images ?? [],
 		translations: product.translations ?? null,
@@ -167,6 +172,13 @@ export function changesBetween( before, after ) {
 		JSON.stringify( imageIds( before.images ) )
 	) {
 		changes.images = imageIds( after.images );
+	}
+	const specifications = specificationChanges(
+		before.specifications ?? {},
+		after.specifications ?? {}
+	);
+	if ( Object.keys( specifications ).length > 0 ) {
+		changes.specifications = specifications;
 	}
 	const translations = Object.fromEntries(
 		Object.entries( after.translations ?? {} )
@@ -513,6 +525,12 @@ export default function ProductForm( { product, type, onSave, error, usage } ) {
 			<CategoryPicker
 				selected={ values.categories }
 				onChange={ ( ids ) => set( 'categories', ids ) }
+			/>
+			<Specifications
+				categories={ values.categories }
+				value={ values.specifications }
+				onChange={ ( next ) => set( 'specifications', next ) }
+				error={ error }
 			/>
 			<FormTokenField
 				label={ __( 'Tags', 'mercatus' ) }
