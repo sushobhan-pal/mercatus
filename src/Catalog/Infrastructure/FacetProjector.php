@@ -32,6 +32,7 @@ final class FacetProjector implements Projector {
 	 * @param SpecificationRepository $specifications Products' values.
 	 * @param WooCatalog              $woo            WooCommerce, for the product's categories.
 	 * @param Clock                   $clock          Clock.
+	 * @param FacetCounts             $counts         Counts per category, recounted after a change (CTL-41).
 	 */
 	public function __construct(
 		private ProductRepository $products,
@@ -41,6 +42,7 @@ final class FacetProjector implements Projector {
 		private SpecificationRepository $specifications,
 		private WooCatalog $woo,
 		private Clock $clock,
+		private FacetCounts $counts,
 	) {}
 
 	public function desired( int $key ): array {
@@ -92,6 +94,15 @@ final class FacetProjector implements Projector {
 
 	public function write( int $key, array $upserts, array $deletes ): void {
 		$this->facets->write( $key, $upserts, $deletes, EventPayloadSerializer::format( $this->clock->now() ) );
+		// Every category the product is in now, or just left, counts it differently.
+		$categories = array();
+		foreach ( array_merge( array_keys( $this->facets->rows( $key ) ), $deletes ) as $row_key ) {
+			$parts = explode( ':', (string) $row_key );
+			if ( '0' === $parts[0] && isset( $parts[1] ) ) {
+				$categories[ (int) $parts[1] ] = true;
+			}
+		}
+		$this->counts->queue( array_keys( $categories ) );
 	}
 
 	public function scope( int $key ): string {
