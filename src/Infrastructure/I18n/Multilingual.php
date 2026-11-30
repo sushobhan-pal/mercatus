@@ -11,9 +11,13 @@ namespace Mercatus\Core\Infrastructure\I18n;
 
 /**
  * WPML through its public hooks (`wpml_object_id`, `wpml_default_language`, `wpml_register_single_string`,
- * `wpml_translate_single_string`), Polylang through its public functions (`pll_get_post`,
- * `pll_default_language`, `pll_register_string`, `pll__`). Without either, every method falls back to the
- * original, so neither is ever a dependency.
+ * `wpml_translate_single_string`, and for products `wpml_active_languages`, `wpml_current_language`,
+ * `wpml_element_language_details`, `wpml_element_trid`, `wpml_get_element_translations`,
+ * `wpml_set_element_language_details`), Polylang through its public functions (`pll_get_post`,
+ * `pll_default_language`, `pll_register_string`, `pll__`, and for products `pll_languages_list`,
+ * `pll_current_language`, `pll_get_post_language`, `pll_get_post_translations`, `pll_set_post_language`,
+ * `pll_save_post_translations`, `pll_get_term`). Without either, every method falls back to the original, so
+ * neither is ever a dependency.
  */
 final class Multilingual {
 
@@ -94,6 +98,132 @@ final class Multilingual {
 		}
 
 		return array_values( array_unique( array_filter( $values, static fn( mixed $text ): bool => is_string( $text ) && '' !== $text ) ) );
+	}
+
+	/**
+	 * The active languages' codes; empty without a multilingual plugin (CTL-25).
+	 *
+	 * @return list<string>
+	 */
+	public function languages(): array {
+		if ( has_filter( 'wpml_active_languages' ) ) { // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- WPML's public hook.
+			$languages = apply_filters( 'wpml_active_languages', null, array( 'skip_missing' => 0 ) ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- WPML's public hook.
+
+			return is_array( $languages ) ? array_map( 'strval', array_keys( $languages ) ) : array();
+		}
+		$codes = self::polylang( 'pll_languages_list', array( 'fields' => 'slug' ) );
+
+		return is_array( $codes ) ? array_values( array_map( 'strval', $codes ) ) : array();
+	}
+
+	/**
+	 * The language the visitor reads, or '' without a multilingual plugin.
+	 */
+	public function currentLanguage(): string {
+		$language = $this->wpml() ? apply_filters( 'wpml_current_language', null ) : self::polylang( 'pll_current_language' ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- WPML's public hook.
+
+		return is_string( $language ) ? $language : '';
+	}
+
+	/**
+	 * A post's language, or ''.
+	 *
+	 * @param int    $post_id   Post.
+	 * @param string $post_type Its type, such as product or product_variation.
+	 */
+	public function postLanguage( int $post_id, string $post_type ): string {
+		if ( $this->wpml() ) {
+			$element = array(
+				'element_id'   => $post_id,
+				'element_type' => $post_type,
+			);
+			$details = apply_filters( 'wpml_element_language_details', null, $element ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- WPML's public hook.
+
+			return is_object( $details ) && isset( $details->language_code ) && is_string( $details->language_code ) ? $details->language_code : '';
+		}
+		$language = self::polylang( 'pll_get_post_language', $post_id );
+
+		return is_string( $language ) ? $language : '';
+	}
+
+	/**
+	 * A post's translations, itself included, by language; empty when it has none.
+	 *
+	 * @param int    $post_id   Post.
+	 * @param string $post_type Its type.
+	 * @return array<string, int>
+	 */
+	public function postTranslations( int $post_id, string $post_type ): array {
+		$found = array();
+		if ( $this->wpml() ) {
+			$trid         = apply_filters( 'wpml_element_trid', null, $post_id, 'post_' . $post_type ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- WPML's public hook.
+			$translations = null === $trid ? null : apply_filters( 'wpml_get_element_translations', null, $trid, 'post_' . $post_type ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- WPML's public hook.
+			foreach ( is_array( $translations ) ? $translations : array() as $language => $translation ) {
+				if ( is_object( $translation ) && isset( $translation->element_id ) && is_numeric( $translation->element_id ) ) {
+					$found[ (string) $language ] = (int) $translation->element_id;
+				}
+			}
+
+			return $found;
+		}
+		$translations = self::polylang( 'pll_get_post_translations', $post_id );
+		foreach ( is_array( $translations ) ? $translations : array() as $language => $id ) {
+			if ( is_numeric( $id ) && (int) $id > 0 ) {
+				$found[ (string) $language ] = (int) $id;
+			}
+		}
+
+		return $found;
+	}
+
+	/**
+	 * Links a new post as another's translation into a language.
+	 *
+	 * @param int    $original_id    The post it translates.
+	 * @param int    $translation_id The translation.
+	 * @param string $language       Its language.
+	 * @param string $post_type      Their type.
+	 */
+	public function linkTranslation( int $original_id, int $translation_id, string $language, string $post_type ): void {
+		if ( $this->wpml() ) {
+			$details = array(
+				'element_id'           => $translation_id,
+				'element_type'         => 'post_' . $post_type,
+				'trid'                 => apply_filters( 'wpml_element_trid', null, $original_id, 'post_' . $post_type ), // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- WPML's public hook.
+				'language_code'        => $language,
+				'source_language_code' => $this->postLanguage( $original_id, $post_type ),
+			);
+			do_action( 'wpml_set_element_language_details', $details ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- WPML's public hook.
+
+			return;
+		}
+		self::polylang( 'pll_set_post_language', $translation_id, $language );
+		$group              = $this->postTranslations( $original_id, $post_type );
+		$group[ $language ] = $translation_id;
+		self::polylang( 'pll_save_post_translations', $group );
+	}
+
+	/**
+	 * A term's translation into a language, or the term itself.
+	 *
+	 * @param int    $term_id  Term.
+	 * @param string $taxonomy Its taxonomy.
+	 * @param string $language Language.
+	 */
+	public function translatedTerm( int $term_id, string $taxonomy, string $language ): int {
+		if ( $this->wpml() ) {
+			return (int) apply_filters( 'wpml_object_id', $term_id, $taxonomy, true, $language ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- WPML's public hook.
+		}
+		$translated = self::polylang( 'pll_get_term', $term_id, $language );
+
+		return is_numeric( $translated ) && (int) $translated > 0 ? (int) $translated : $term_id;
+	}
+
+	/**
+	 * Whether WPML answers.
+	 */
+	private function wpml(): bool {
+		return has_filter( 'wpml_active_languages' ) || has_filter( 'wpml_element_trid' ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- WPML's public hooks.
 	}
 
 	/**
