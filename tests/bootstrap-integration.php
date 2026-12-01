@@ -32,6 +32,19 @@ tests_add_filter(
 	}
 );
 
+// While WordPress installs, wp-memcached turns every cache write into a delete, so under the memcached profile the
+// test library's install can't find its own `default` theme and installs the newest core theme, a block theme,
+// instead. Every leg runs on the theme the test library installs, before WooCommerce installs below.
+tests_add_filter(
+	'setup_theme',
+	static function (): void {
+		if ( WP_DEFAULT_THEME !== get_stylesheet() && wp_get_theme( WP_DEFAULT_THEME )->exists() ) {
+			switch_theme( WP_DEFAULT_THEME );
+		}
+	},
+	1
+);
+
 // Installs WooCommerce into the test database and switches order storage to HPOS (PLAT-1), the way
 // WooCommerce's own test suite does; a fresh install in the test suite doesn't enable it by itself.
 tests_add_filter(
