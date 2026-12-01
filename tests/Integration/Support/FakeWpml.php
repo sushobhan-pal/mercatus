@@ -79,6 +79,25 @@ final class FakeWpml {
 	}
 
 	/**
+	 * Links a term into a language as the plugin's own tools do.
+	 *
+	 * @param int    $original_id    Term it translates.
+	 * @param int    $translation_id Translation.
+	 * @param string $language       Language.
+	 * @param string $taxonomy       Taxonomy.
+	 */
+	public function linkTerm( int $original_id, int $translation_id, string $language, string $taxonomy = 'product_cat' ): void {
+		$this->set(
+			array(
+				'element_id'    => $translation_id,
+				'element_type'  => 'tax_' . $taxonomy,
+				'trid'          => $this->element( $original_id, 'tax_' . $taxonomy )['trid'],
+				'language_code' => $language,
+			)
+		);
+	}
+
+	/**
 	 * The active languages.
 	 *
 	 * @return array<string, array{code: string}>
@@ -148,7 +167,7 @@ final class FakeWpml {
 	public function translations( mixed $translations, mixed $trid, mixed $type ): array {
 		$found = array();
 		foreach ( $this->elements[ (string) $type ] ?? array() as $id => $element ) {
-			if ( (int) $trid === $element['trid'] && null !== get_post( $id ) ) {
+			if ( (int) $trid === $element['trid'] && ( str_starts_with( (string) $type, 'tax_' ) ? null !== term_exists( (int) $id ) : null !== get_post( $id ) ) ) {
 				$member                    = new stdClass();
 				$member->element_id        = $id;
 				$member->language_code     = $element['lang'];
@@ -160,7 +179,7 @@ final class FakeWpml {
 	}
 
 	/**
-	 * For wpml_object_id: a post's translation into a language, or the post; terms stay themselves.
+	 * For wpml_object_id: a post's or linked term's translation into a language, or itself.
 	 *
 	 * @param mixed $id       Object ID.
 	 * @param mixed $type     Post type or taxonomy.
@@ -168,7 +187,7 @@ final class FakeWpml {
 	 * @param mixed $language Language, or null for the current one.
 	 */
 	public function objectId( mixed $id, mixed $type, mixed $original = false, mixed $language = null ): mixed {
-		$key = 'post_' . (string) $type;
+		$key = ( taxonomy_exists( (string) $type ) ? 'tax_' : 'post_' ) . (string) $type;
 		if ( ! isset( $this->elements[ $key ][ (int) $id ] ) ) {
 			return $id;
 		}

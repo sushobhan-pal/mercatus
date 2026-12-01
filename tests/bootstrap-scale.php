@@ -23,3 +23,9 @@ if ( false === $mercatus_scale_site || '' === $mercatus_scale_site ) {
 	$mercatus_scale_site = '/usr/src/wordpress';
 }
 require_once $mercatus_scale_site . '/wp-load.php';
+
+// The suite measures Mercatus's handlers from one process, which would soon spend a visitor's rate limit; the
+// limiter stays in every request's path, with limits the suite can't reach.
+foreach ( array( 'visitor_reads', 'visitor_writes', 'user_reads', 'user_writes' ) as $mercatus_scale_limit ) {
+	\Mercatus\Core\Kernel\Kernel::instance()?->settings()->set( 'core.identity.rate_limit_' . $mercatus_scale_limit, 1000000 );
+}

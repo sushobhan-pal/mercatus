@@ -127,6 +127,24 @@ body.mercatus-dashboard-page {
 	padding-left: calc(var(--mercatus-gap) * 1.5);
 }
 
+.mercatus-map {
+	margin: 0 0 var(--mercatus-gap);
+	padding: 0;
+	list-style: none;
+
+	li {
+		display: flex;
+		gap: var(--mercatus-gap);
+		align-items: center;
+		margin: 4px 0;
+	}
+}
+
+.mercatus-leftover ul {
+	margin: 0;
+	padding-left: calc(var(--mercatus-gap) * 1.5);
+}
+
 .mercatus-attribute {
 	display: grid;
 	gap: 8px;

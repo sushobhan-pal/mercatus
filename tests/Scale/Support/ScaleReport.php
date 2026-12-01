@@ -12,7 +12,7 @@ namespace Mercatus\Core\Tests\Scale\Support;
 use Mercatus\Core\Database\Seeders\ScaleBenchmarkSeeder;
 
 /**
- * Writes artifacts/scale/baseline-<cache>.json for trends and a Markdown table for the CI job summary. Latency
+ * Writes artifacts/scale/<name>-<cache>.json for trends and a Markdown table for the CI job summary. Latency
  * is tracked, not gated: it measures Mercatus's handler time, without WordPress's and WooCommerce's bootstrap.
  */
 final class ScaleReport {
@@ -41,9 +41,11 @@ final class ScaleReport {
 	/**
 	 * Writes the report files.
 	 *
-	 * @param list<array{id: string, ceiling: int, queries: int, median_ms: float, p95_ms: float}> $rows Results.
+	 * @param list<array{id: string, ceiling: int, queries: int, median_ms: float, p95_ms: float}> $rows  Results.
+	 * @param string                                                                              $name  The files' name: baseline for the gate.
+	 * @param string                                                                              $title The table's title.
 	 */
-	public static function write( array $rows ): void {
+	public static function write( array $rows, string $name = 'baseline', string $title = 'Scale baseline' ): void {
 		$cache = (string) getenv( 'CACHE_MODE' );
 		$cache = '' === $cache ? ( wp_using_ext_object_cache() ? 'persistent' : 'none' ) : $cache;
 		$dir   = dirname( __DIR__, 3 ) . '/artifacts/scale';
@@ -58,12 +60,14 @@ final class ScaleReport {
 			'seed'        => get_option( ScaleBenchmarkSeeder::OPTION ),
 			'scenarios'   => $rows,
 		);
-		file_put_contents( $dir . '/baseline-' . $cache . '.json', (string) wp_json_encode( $report, JSON_PRETTY_PRINT ) . "\n" );
+		file_put_contents( $dir . '/' . $name . '-' . $cache . '.json', (string) wp_json_encode( $report, JSON_PRETTY_PRINT ) . "\n" );
 
-		$lines = array( '### Scale baseline (' . $cache . ' cache)', '', '| Scenario | Queries | Ceiling | Median ms | p95 ms |', '| --- | ---: | ---: | ---: | ---: |' );
+		$seed  = get_option( ScaleBenchmarkSeeder::OPTION );
+		$size  = is_array( $seed ) && is_numeric( $seed['scale'] ?? null ) ? sprintf( ', %s%% data set', rtrim( rtrim( number_format( 100 * (float) $seed['scale'], 2, '.', '' ), '0' ), '.' ) ) : '';
+		$lines = array( '### ' . $title . ' (' . $cache . ' cache' . $size . ')', '', '| Scenario | Queries | Ceiling | Median ms | p95 ms |', '| --- | ---: | ---: | ---: | ---: |' );
 		foreach ( $rows as $row ) {
 			$lines[] = sprintf( '| %s | %d | %d | %.3f | %.3f |', $row['id'], $row['queries'], $row['ceiling'], $row['median_ms'], $row['p95_ms'] );
 		}
-		file_put_contents( $dir . '/baseline-' . $cache . '.md', implode( "\n", $lines ) . "\n\n" );
+		file_put_contents( $dir . '/' . $name . '-' . $cache . '.md', implode( "\n", $lines ) . "\n\n" );
 	}
 }

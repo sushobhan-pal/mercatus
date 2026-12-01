@@ -10,6 +10,7 @@ declare( strict_types=1 );
 namespace Mercatus\Core\Database\Seeders;
 
 use Closure;
+use Mercatus\Core\Infrastructure\Outbox\OutboxStore;
 use Mercatus\Core\Infrastructure\Outbox\OutboxWorker;
 use Mercatus\Core\Kernel\Kernel;
 use UnexpectedValueException;
@@ -27,6 +28,11 @@ final class ScaleBenchmarkSeeder {
 	 * Records how the site was seeded; the scale suite refuses a site without it.
 	 */
 	public const OPTION = 'mercatus_scale_seed';
+
+	/**
+	 * How long the drain waits for delayed events while nothing else is ready.
+	 */
+	private const IDLE_SECONDS = 30;
 
 	/**
 	 * Creates the seeder.
@@ -98,7 +104,9 @@ final class ScaleBenchmarkSeeder {
 
 	/**
 	 * Leaves the outbox empty, as a site whose poller keeps up has it; otherwise the steps' bulk events, such as
-	 * core.store's address changes, would wait in the dump and every poll would find them.
+	 * core.store's address changes, would wait in the dump and every poll would find them. Some events wait a few
+	 * seconds for more changes, such as core.catalog's facet recounts, so an idle outbox with events still
+	 * pending is given up to half a minute.
 	 *
 	 * @param Closure(string): void $log Progress output.
 	 */
@@ -108,10 +116,18 @@ final class ScaleBenchmarkSeeder {
 			return;
 		}
 		$worker = $kernel->container()->get( OutboxWorker::class );
+		$store  = $kernel->container()->get( OutboxStore::class );
+		$idle   = 0;
 		do {
 			$report = $worker->work();
 			self::betweenBatches();
-		} while ( $report->processed + $report->superseded + $report->retried + $report->failed > 0 );
+			$busy = $report->processed + $report->superseded + $report->retried + $report->failed > 0;
+			if ( ! $busy && $idle < self::IDLE_SECONDS && $store->health()['pending'] > 0 ) {
+				sleep( 1 );
+				++$idle;
+				$busy = true;
+			}
+		} while ( $busy );
 		$log( 'outbox drained' );
 	}
 

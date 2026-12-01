@@ -38,7 +38,6 @@ use Mercatus\Core\Shared\Http\ListRequest;
 use Mercatus\Core\Shared\Id\Uuid;
 use Mercatus\Core\Shared\Money\Decimal;
 use Mercatus\Core\Shared\Persistence\TransactionRunner;
-use Mercatus\Core\Shared\Projection\ProjectionRunner;
 use Mercatus\Core\Store\Infrastructure\Stores;
 use Throwable;
 
@@ -62,8 +61,7 @@ final class Products implements CatalogDirectory {
 	 * @param OfferRepository        $offers       Offers.
 	 * @param InventoryRepository    $inventory    Stock.
 	 * @param AvailabilityRepository $availability The projection's table.
-	 * @param AvailabilityProjector  $projector    The projection.
-	 * @param ProjectionRunner       $runner       The projection runner.
+	 * @param CatalogProjection  $projection   The product's rows (CTL-9, CTL-32, CTL-40).
 	 * @param WooCatalog             $woo          WooCommerce.
 	 * @param CatalogPolicy          $policy       Who may do what.
 	 * @param TransactionRunner      $transactions Transactions.
@@ -76,14 +74,15 @@ final class Products implements CatalogDirectory {
 	 * @param Stores                 $stores       Stores, for the seller's location and openness.
 	 * @param MediaRepository        $media        Uploads, for the images a product may use.
 	 * @param ProductTranslations    $translations Translations (CTL-25).
+	 * @param CategoryIndex          $categories   The category index (CTL-30).
+	 * @param Specifications         $specifications Products' Tier 2 values (CTL-36).
 	 */
 	public function __construct(
 		private ProductRepository $products,
 		private OfferRepository $offers,
 		private InventoryRepository $inventory,
 		private AvailabilityRepository $availability,
-		private AvailabilityProjector $projector,
-		private ProjectionRunner $runner,
+		private CatalogProjection $projection,
 		private WooCatalog $woo,
 		private CatalogPolicy $policy,
 		private TransactionRunner $transactions,
@@ -96,6 +95,8 @@ final class Products implements CatalogDirectory {
 		private Stores $stores,
 		private MediaRepository $media,
 		private ProductTranslations $translations,
+		private CategoryIndex $categories,
+		private Specifications $specifications,
 	) {}
 
 	public function mine( ListRequest $request, string $search ): array {
@@ -127,8 +128,9 @@ final class Products implements CatalogDirectory {
 		$this->assertCategories( $valid );
 		$this->assertImages( $vendor_id, $valid );
 		$this->assertSkus( $vendor_id, 0, (string) ( $valid['sku'] ?? '' ), $variations );
-		$stock = Product::SIMPLE === $type ? self::balance( $location, $valid['stock'] ?? ProductInput::stock( array() ) ) : null;
-		$specs = array();
+		$values = isset( $valid['specifications'] ) && is_array( $valid['specifications'] ) ? $this->specifications->check( $valid['specifications'], $this->specifications->schemaOf( self::ids( $valid['categories'] ?? array() ) ), $vendor_id ) : array();
+		$stock  = Product::SIMPLE === $type ? self::balance( $location, $valid['stock'] ?? ProductInput::stock( array() ) ) : null;
+		$specs  = array();
 		foreach ( $variations as $variation ) {
 			$specs[] = array(
 				'content' => self::variationContent( $variation ),
@@ -140,7 +142,7 @@ final class Products implements CatalogDirectory {
 		$woo_id  = $created['id'];
 		try {
 			$product_id = (int) $this->transactions->run(
-				function () use ( $woo_id, $vendor_id, $location, $type, $valid, $prices, $stock, $specs, $created ): int {
+				function () use ( $woo_id, $vendor_id, $location, $type, $valid, $prices, $stock, $specs, $created, $values ): int {
 					$now        = $this->clock->now();
 					$product_id = $this->products->insert( $woo_id, Product::SCOPE_VENDOR, $vendor_id, $type, Product::DRAFT, self::primaryCategory( $valid, null ), $now );
 					$offer_id   = $this->offers->insert( $product_id, $vendor_id, Offer::PAUSED, $prices, $now );
@@ -155,6 +157,7 @@ final class Products implements CatalogDirectory {
 						$this->openBalance( self::placed( $spec['stock'], $offer_id, $variation_id ), $now );
 						$all_prices[] = $spec['prices'];
 					}
+					$this->specifications->apply( $product_id, $values, $now );
 					$this->events->publish(
 						'catalog.product.created',
 						'product',
@@ -169,7 +172,7 @@ final class Products implements CatalogDirectory {
 					$this->audit->record( 'product.created', 'product', $woo_id, array( 'product_type' => $type ) );
 					$this->termsCreated( $created['terms'], $woo_id, $vendor_id );
 					$this->scheduleSales( $woo_id, $product_id, $all_prices, $now );
-					$this->runner->rebuild( $this->projector, $product_id, false );
+					$this->projection->rebuild( $product_id, false );
 
 					return $product_id;
 				}
@@ -229,13 +232,23 @@ final class Products implements CatalogDirectory {
 		$this->assertCategories( $valid );
 		$this->assertImages( $offer->vendorId, $valid );
 		$this->assertSkus( $offer->vendorId, $product->id, (string) ( $valid['sku'] ?? '' ), $valid['variations'] ?? array() );
+		$values = array();
+		if ( isset( $valid['specifications'] ) && is_array( $valid['specifications'] ) ) {
+			$schema = $this->specifications->schemaOf( self::ids( $valid['categories'] ?? $content['categories'] ?? array() ) );
+			$values = $this->specifications->check( $valid['specifications'], $schema, $offer->vendorId );
+			$kept   = $this->specifications->filled( $product->id, $values );
+			$lost   = array_values( array_intersect( $schema['required'], array_diff( $this->specifications->filled( $product->id ), $kept ) ) );
+			if ( self::published( $product, $offer ) && array() !== $lost ) {
+				throw self::missingSpecifications( $lost );
+			}
+		}
 		$result = $this->woo->update( $product->wooProductId, self::content( $valid ), $offer->vendorId, $prices, $specs );
 		if ( isset( $valid['translations'] ) && is_array( $valid['translations'] ) ) {
 			$this->translations->save( $product, $offer->vendorId, $valid['translations'] );
 		}
 		$fields = self::changedFields( $valid );
 		$this->transactions->run(
-			function () use ( $product, $offer, $expected, $valid, $prices, $specs, $terms, $result, $fields, $bundle ): void {
+			function () use ( $product, $offer, $expected, $valid, $prices, $specs, $terms, $result, $fields, $bundle, $values ): void {
 				$now = $this->clock->now();
 				if ( ! $this->products->touch( $product->id, $expected, self::primaryCategory( $valid, $product->primaryCategoryId ), $now ) ) {
 					throw self::conflict( $product );
@@ -258,6 +271,7 @@ final class Products implements CatalogDirectory {
 						$this->offers->saveVariation( $offer->id, $variation_id, OfferVariation::DELETED, null === $old ? Prices::none() : $old->prices, $now );
 					}
 				}
+				$this->specifications->apply( $product->id, $values, $now );
 				$this->events->publish(
 					'catalog.product.updated',
 					'product',
@@ -272,7 +286,7 @@ final class Products implements CatalogDirectory {
 				$this->audit->record( 'product.updated', 'product', $product->wooProductId, array( 'fields' => implode( ',', $fields ) ) );
 				$this->termsCreated( $result['terms'], $product->wooProductId, $offer->vendorId );
 				$this->scheduleSales( $product->wooProductId, $product->id, $all_prices, $now );
-				$this->runner->rebuild( $this->projector, $product->id, false );
+				$this->projection->rebuild( $product->id, false );
 			}
 		);
 		$this->changed( $product->id );
@@ -296,6 +310,9 @@ final class Products implements CatalogDirectory {
 			function ( Product $product, Offer $offer, array $bundle ): array {
 				$next = ProductLifecycle::published( $product->status, $this->settings->bool( CatalogSettings::REVIEW_NEW_PRODUCTS ) );
 				self::assertComplete( $product, $offer, $bundle['variations'] );
+				if ( ! self::published( $product, $offer ) ) {
+					$this->assertSpecified( $product );
+				}
 
 				return array( $next, Offer::ACTIVE, Product::PENDING === $next ? '' : $product->statusReason, Product::PENDING === $next ? 'catalog.product.submitted' : 'catalog.product.published' );
 			}
@@ -358,7 +375,7 @@ final class Products implements CatalogDirectory {
 					)
 				);
 				$this->audit->record( 'inventory.adjusted', 'product', $product->wooProductId, array( 'variations' => implode( ',', array_keys( $changes ) ) ) );
-				$this->runner->rebuild( $this->projector, $product->id, false );
+				$this->projection->rebuild( $product->id, false );
 			}
 		);
 		$copies = array();
@@ -431,16 +448,21 @@ final class Products implements CatalogDirectory {
 	}
 
 	public function categories( int $parent_id, string $search, ListRequest $request ): array {
-		$after = null === $request->afterId ? null : (string) $request->afterValue;
-
 		return array_map(
-			static fn( array $category ): array => array(
-				'id'       => $category['id'],
-				'version'  => 1,
-				'name'     => $category['name'],
-				'category' => $category,
+			static fn( array $row ): array => array(
+				'id'       => $row['category_id'],
+				'version'  => $row['version'],
+				'name'     => $row['name'],
+				'category' => array(
+					'id'           => $row['category_id'],
+					'name'         => $row['name'],
+					'slug'         => $row['slug'],
+					'parent_id'    => $row['parent_id'],
+					'depth'        => $row['depth'],
+					'has_children' => ! $row['is_leaf'],
+				),
 			),
-			$this->woo->categories( $parent_id, $search, $request->perPage + 1, $after, $request->afterId )
+			$this->categories->children( $parent_id, $search, $request )
 		);
 	}
 
@@ -476,7 +498,7 @@ final class Products implements CatalogDirectory {
 			}
 			$this->translations->sync( $product, $offer->vendorId );
 		}
-		$this->runner->rebuild( $this->projector, $product->id );
+		$this->projection->rebuild( $product->id );
 	}
 
 	/**
@@ -486,6 +508,50 @@ final class Products implements CatalogDirectory {
 	 */
 	public function catalogId( int $woo_id ): int {
 		return $this->productId( $woo_id );
+	}
+
+	/**
+	 * Sets the values an administrator chose in WooCommerce's product editor (CTL-36), checked against the
+	 * product's categories like a vendor's, for any product, the marketplace's own included.
+	 *
+	 * @param int               $woo_id WooCommerce product, or one of its translations.
+	 * @param array<int, mixed> $raw    Values by attribute; null removes one.
+	 * @throws DomainError When the actor isn't an administrator, the product can't change, or a value doesn't fit.
+	 */
+	public function specifyInWooCommerce( int $woo_id, array $raw ): void {
+		$product = $this->actors->identity()->isAdministrator() ? $this->products->byId( $this->productId( $woo_id ) ) : null;
+		if ( null === $product ) {
+			throw self::unknown();
+		}
+		if ( ! ProductLifecycle::editable( $product->status ) ) {
+			throw DomainError::of( 'mercatus_product_not_editable' );
+		}
+		$content = $this->woo->read( $product->wooProductId ) ?? throw self::unknown();
+		$valid   = ProductInput::validate( $this->clean( array( 'specifications' => $raw ) ), $product->type, false );
+		$values  = $this->specifications->check( $valid['specifications'] ?? array(), $this->specifications->schemaOf( self::ids( $content['categories'] ?? array() ) ), 0 );
+		if ( array() === $values ) {
+			return;
+		}
+		$this->transactions->run(
+			function () use ( $product, $values ): void {
+				$now = $this->clock->now();
+				$this->products->bump( $product->id, $now );
+				$this->specifications->apply( $product->id, $values, $now );
+				$this->events->publish(
+					'catalog.product.updated',
+					'product',
+					$product->wooProductId,
+					$product->version + 1,
+					array(
+						'product_id' => $product->wooProductId,
+						'vendor_id'  => $product->ownerVendorId,
+						'fields'     => array( 'specifications' ),
+					)
+				);
+				$this->audit->record( 'product.updated', 'product', $product->wooProductId, array( 'fields' => 'specifications' ) );
+			}
+		);
+		$this->changed( $product->id );
 	}
 
 	/**
@@ -548,7 +614,7 @@ final class Products implements CatalogDirectory {
 						)
 					);
 					$this->audit->record( 'product.updated', 'product', $product->wooProductId, array( 'fields' => 'images' ) );
-					$this->runner->rebuild( $this->projector, $product->id, false );
+					$this->projection->rebuild( $product->id, false );
 				}
 			);
 			$this->changed( $product->id );
@@ -597,7 +663,7 @@ final class Products implements CatalogDirectory {
 					)
 				);
 				$this->audit->record( substr( $event, strlen( 'catalog.' ) ), 'product', $product->wooProductId, array( 'status' => $next ) );
-				$this->runner->rebuild( $this->projector, $product->id, false );
+				$this->projection->rebuild( $product->id, false );
 			}
 		);
 		$this->copyOrQueue( $product, fn() => $this->woo->setStatus( $product->wooProductId, WooStatus::for( $next, $offer_status, $this->storeOpen( $offer->vendorId ) ) ) );
@@ -690,7 +756,8 @@ final class Products implements CatalogDirectory {
 	private function full( array $bundle ): array {
 		$content = $this->woo->read( $bundle['product']->wooProductId ) ?? throw self::unknown();
 
-		$fields = ProductSerializer::full( $bundle['product'], $bundle['offer'], $bundle['variations'], $bundle['balances'], $content, $this->clock->now() );
+		$fields                   = ProductSerializer::full( $bundle['product'], $bundle['offer'], $bundle['variations'], $bundle['balances'], $content, $this->clock->now() );
+		$fields['specifications'] = $this->specifications->forProduct( $bundle['product']->id );
 		if ( array() !== $this->translations->languages() ) {
 			// CTL-25: the form's language switcher.
 			$fields['language']     = $this->translations->languageOf( $bundle['product']->wooProductId );
@@ -736,6 +803,7 @@ final class Products implements CatalogDirectory {
 				'attributes'                       => is_array( $value ) ? array_map( array( self::class, 'cleanAttribute' ), $value ) : $value,
 				'variations'                       => is_array( $value ) ? array_map( array( self::class, 'cleanVariation' ), $value ) : $value,
 				'translations'                     => is_array( $value ) ? array_map( array( self::class, 'cleanTranslation' ), $value ) : $value,
+				'specifications'                   => is_array( $value ) ? array_map( static fn( mixed $given ): mixed => is_array( $given ) ? array_map( array( self::class, 'plain' ), $given ) : self::plain( $given ), $value ) : $value,
 				default                            => $value,
 			};
 		}
@@ -1108,7 +1176,7 @@ final class Products implements CatalogDirectory {
 	 */
 	private function changed( int $product_id ): void {
 		$this->cache->bumpRevision( AvailabilityProjector::productScope( $product_id ) );
-		$this->projector->settle();
+		$this->projection->settle();
 	}
 
 	/**
@@ -1216,6 +1284,55 @@ final class Products implements CatalogDirectory {
 		}
 
 		return array_map( 'strval', $fields );
+	}
+
+	/**
+	 * Checks a product has a value for every attribute its categories require (CTL-39).
+	 *
+	 * @param Product $product Product.
+	 * @throws DomainError When some are missing.
+	 */
+	private function assertSpecified( Product $product ): void {
+		$content = $this->woo->read( $product->wooProductId ) ?? throw self::unknown();
+		$missing = $this->specifications->missing( $product->id, self::ids( $content['categories'] ?? array() ) );
+		if ( array() !== $missing ) {
+			throw self::missingSpecifications( $missing );
+		}
+	}
+
+	/**
+	 * Whether buyers may buy a product as far as its own state goes: approved, with its offer active.
+	 *
+	 * @param Product $product Product.
+	 * @param Offer   $offer   Its offer.
+	 */
+	private static function published( Product $product, Offer $offer ): bool {
+		return Product::APPROVED === $product->status && Offer::ACTIVE === $offer->status;
+	}
+
+	/**
+	 * Positive IDs from a list.
+	 *
+	 * @param mixed $ids List.
+	 * @return list<int>
+	 */
+	private static function ids( mixed $ids ): array {
+		return array_values( array_filter( array_map( 'intval', is_array( $ids ) ? $ids : array() ), static fn( int $id ): bool => $id > 0 ) );
+	}
+
+	/**
+	 * The refusal for required attributes without values, naming them (CTL-39).
+	 *
+	 * @param list<int> $attribute_ids Attributes.
+	 */
+	private static function missingSpecifications( array $attribute_ids ): DomainError {
+		return DomainError::of(
+			'mercatus_product_specifications_missing',
+			array(
+				'field'      => 'specifications',
+				'attributes' => $attribute_ids,
+			)
+		);
 	}
 
 	/**

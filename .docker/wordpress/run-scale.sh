@@ -39,7 +39,8 @@ case "${1:-}" in
 		wp core update-db
 		wp wc update
 		wp mercatus migrate
-		exec vendor/bin/phpunit -c phpunit-scale.xml.dist "$@"
+		# One process runs every scenario and keeps each one's in-request caches, which outgrow PHP's default.
+		exec php -d memory_limit=512M vendor/bin/phpunit -c phpunit-scale.xml.dist "$@"
 		;;
 	*)
 		echo "Usage: $0 seed | test [phpunit args...]" >&2

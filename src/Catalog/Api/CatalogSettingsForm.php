@@ -39,6 +39,11 @@ final class CatalogSettingsForm implements SettingsForm {
 				'label' => __( 'Show “Sold by” on product pages and lists', 'mercatus' ),
 				'help'  => __( 'Names the product’s store, with a link to its page. The marketplace’s own products name the site.', 'mercatus' ),
 			),
+			CatalogSettings::CATALOG_PAGE          => array(
+				'label'  => __( 'Catalog page', 'mercatus' ),
+				'help'   => __( 'The page with the Catalog block. Mercatus creates one; you may choose another.', 'mercatus' ),
+				'widget' => 'page',
+			),
 		);
 	}
 }

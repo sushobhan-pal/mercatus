@@ -741,55 +741,52 @@ final class WooCatalog {
 	}
 
 	/**
-	 * One level of WooCommerce's product categories by name, after a cursor, through WordPress's term query so
-	 * a multilingual plugin's language filter still applies (CTL-17).
+	 * A variable product's variations' shared attribute terms (CTL-42), by variation. A variation open to any
+	 * value of an attribute names none of its terms.
 	 *
-	 * @param int         $parent_id   Parent category.
-	 * @param string      $search      Text in the name, or ''.
-	 * @param int         $limit       Most categories.
-	 * @param string|null $after_name  Name the previous page ended with.
-	 * @param int|null    $after_id    Term ID the previous page ended with.
-	 * @return list<array{id: int, name: string, slug: string, parent_id: int, has_children: bool}>
+	 * @param int $woo_id WooCommerce product.
+	 * @return array<int, list<int>> Term IDs by variation.
 	 */
-	public function categories( int $parent_id, string $search, int $limit, ?string $after_name, ?int $after_id ): array {
-		global $wpdb;
-		$after = static function ( array $clauses ) use ( $wpdb, $after_name, $after_id ): array {
-			if ( null !== $after_name && null !== $after_id ) {
-				$clauses['where'] .= (string) $wpdb->prepare( ' AND ( t.name > %s OR ( t.name = %s AND t.term_id > %d ) )', $after_name, $after_name, $after_id );
-			}
-			$clauses['orderby'] .= ', t.term_id';
-
-			return $clauses;
-		};
-		add_filter( 'terms_clauses', $after );
-		try {
-			$terms = get_terms(
-				array(
-					'taxonomy'   => self::CATEGORIES,
-					'parent'     => $parent_id,
-					'hide_empty' => false,
-					'orderby'    => 'name',
-					'order'      => 'ASC',
-					'number'     => $limit,
-					'name__like' => $search,
-				)
-			);
-		} finally {
-			remove_filter( 'terms_clauses', $after );
+	public function variationTermIds( int $woo_id ): array {
+		$product = wc_get_product( $woo_id );
+		if ( ! $product instanceof WC_Product_Variable ) {
+			return array();
 		}
-		$terms   = is_array( $terms ) ? array_values( $terms ) : array();
-		$parents = self::parentsAmong( array_map( static fn( WP_Term $term ): int => $term->term_id, $terms ) );
+		$slugs = array();
+		foreach ( $product->get_children() as $variation_id ) {
+			$variation = wc_get_product( $variation_id );
+			if ( ! $variation instanceof WC_Product_Variation ) {
+				continue;
+			}
+			foreach ( $variation->get_attributes( 'edit' ) as $taxonomy => $slug ) {
+				if ( str_starts_with( (string) $taxonomy, 'pa_' ) && is_string( $slug ) && '' !== $slug ) {
+					$slugs[ (int) $variation_id ][ (string) $taxonomy ] = $slug;
+				}
+			}
+		}
+		if ( array() === $slugs ) {
+			return array();
+		}
+		global $wpdb;
+		$taxonomies = array_values( array_unique( array_merge( ...array_map( 'array_keys', array_values( $slugs ) ) ) ) );
+		$names      = array_values( array_unique( array_merge( ...array_map( 'array_values', array_values( $slugs ) ) ) ) );
+		$query      = $wpdb->prepare( 'SELECT t.term_id, t.slug, tt.taxonomy FROM %i t JOIN %i tt ON tt.term_id = t.term_id WHERE tt.taxonomy IN (' . implode( ',', array_fill( 0, count( $taxonomies ), '%s' ) ) . ') AND t.slug IN (' . implode( ',', array_fill( 0, count( $names ), '%s' ) ) . ')', $wpdb->terms, $wpdb->term_taxonomy, ...$taxonomies, ...$names ); // phpcs:ignore WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber -- one placeholder per value, built from the lists.
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.NotPrepared -- prepared above; a read of WordPress's term tables.
+		$rows = is_string( $query ) ? $wpdb->get_results( $query, ARRAY_A ) : array();
+		$ids  = array();
+		foreach ( is_array( $rows ) ? $rows : array() as $row ) {
+			$ids[ $row['taxonomy'] . '|' . $row['slug'] ] = (int) $row['term_id'];
+		}
+		$terms = array();
+		foreach ( $slugs as $variation_id => $by_taxonomy ) {
+			foreach ( $by_taxonomy as $taxonomy => $slug ) {
+				if ( isset( $ids[ $taxonomy . '|' . $slug ] ) ) {
+					$terms[ $variation_id ][] = $ids[ $taxonomy . '|' . $slug ];
+				}
+			}
+		}
 
-		return array_map(
-			static fn( WP_Term $term ): array => array(
-				'id'           => $term->term_id,
-				'name'         => $term->name,
-				'slug'         => $term->slug,
-				'parent_id'    => $term->parent,
-				'has_children' => isset( $parents[ $term->term_id ] ),
-			),
-			$terms
-		);
+		return $terms;
 	}
 
 	/**
@@ -1063,23 +1060,6 @@ final class WooCatalog {
 		}
 
 		return null;
-	}
-
-	/**
-	 * The terms among some that have children, in one query.
-	 *
-	 * @param list<int> $ids Category term IDs.
-	 * @return array<int, true>
-	 */
-	private static function parentsAmong( array $ids ): array {
-		if ( array() === $ids ) {
-			return array();
-		}
-		global $wpdb;
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.NotPrepared -- a read of WordPress's term index; integer IDs appended after preparing.
-		$parents = $wpdb->get_col( (string) $wpdb->prepare( 'SELECT DISTINCT parent FROM %i WHERE taxonomy = %s AND parent IN (', $wpdb->term_taxonomy, self::CATEGORIES ) . implode( ',', array_map( 'intval', $ids ) ) . ')' );
-
-		return array_fill_keys( array_map( 'intval', $parents ), true );
 	}
 
 	/**

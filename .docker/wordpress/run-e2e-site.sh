@@ -44,7 +44,7 @@ wp option update woocommerce_registration_generate_password no
 # A new WooCommerce store starts in "coming soon" mode, which hides its product pages from visitors.
 wp option update woocommerce_coming_soon no
 # What the first wp-admin visit after activation does: create the dashboard page (VEN-15) and the store list page (STO-10).
-wp --user=admin eval '\Mercatus\Core\Kernel\Kernel::instance()?->container()->get( \Mercatus\Core\Vendor\Infrastructure\DashboardPage::class )->ensure(); \Mercatus\Core\Kernel\Kernel::instance()?->container()->get( \Mercatus\Core\Store\Infrastructure\StorePage::class )->ensureListPage();'
+wp --user=admin eval '\Mercatus\Core\Kernel\Kernel::instance()?->container()->get( \Mercatus\Core\Vendor\Infrastructure\DashboardPage::class )->ensure(); \Mercatus\Core\Kernel\Kernel::instance()?->container()->get( \Mercatus\Core\Store\Infrastructure\StorePage::class )->ensureListPage(); \Mercatus\Core\Kernel\Kernel::instance()?->container()->get( \Mercatus\Core\Catalog\Infrastructure\CatalogPage::class )->ensurePage();'
 
 # Apache writes uploads and WooCommerce's logs, which a failed spec's server errors end up in.
 mkdir -p "$site/wp-content/uploads"

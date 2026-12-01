@@ -11,8 +11,9 @@ namespace Mercatus\Core\Tests\Integration\Support;
 
 /**
  * Off until a test turns it on, so the functions polylang-functions.php defines answer as if Polylang weren't
- * there. On: English by default and French, and each product's translations; variations and terms aren't
- * translatable, as in Polylang without its WooCommerce add-on.
+ * there. On: English by default and French, and each product's translations. Variations aren't translatable, as
+ * in Polylang without its WooCommerce add-on, and a term only once a test links it, as with that add-on's
+ * categories.
  */
 final class FakePolylang {
 
@@ -35,13 +36,46 @@ final class FakePolylang {
 	public static array $groups = array();
 
 	/**
+	 * Language by linked term.
+	 *
+	 * @var array<int, string>
+	 */
+	public static array $termLanguages = array();
+
+	/**
+	 * Translation group by linked term.
+	 *
+	 * @var array<int, array<string, int>>
+	 */
+	public static array $termGroups = array();
+
+	/**
 	 * Turns it on, empty.
 	 */
 	public static function on(): void {
-		self::$on        = true;
-		self::$current   = 'en';
-		self::$languages = array();
-		self::$groups    = array();
+		self::$on            = true;
+		self::$current       = 'en';
+		self::$languages     = array();
+		self::$groups        = array();
+		self::$termLanguages = array();
+		self::$termGroups    = array();
+	}
+
+	/**
+	 * Links a term as another's translation into a language; the original is in the default language.
+	 *
+	 * @param int    $original_id    Term it translates.
+	 * @param int    $translation_id Translation.
+	 * @param string $language       Language.
+	 */
+	public static function linkTerm( int $original_id, int $translation_id, string $language ): void {
+		$group                                  = self::$termGroups[ $original_id ] ?? array( 'en' => $original_id );
+		$group[ $language ]                     = $translation_id;
+		self::$termLanguages[ $original_id ]  ??= 'en';
+		self::$termLanguages[ $translation_id ] = $language;
+		foreach ( $group as $member ) {
+			self::$termGroups[ $member ] = $group;
+		}
 	}
 
 	/**

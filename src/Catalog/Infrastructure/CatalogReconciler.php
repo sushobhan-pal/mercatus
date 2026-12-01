@@ -16,7 +16,6 @@ use Mercatus\Core\Shared\Clock\Clock;
 use Mercatus\Core\Shared\Events\EventLane;
 use Mercatus\Core\Shared\Events\EventPublisher;
 use Mercatus\Core\Shared\Persistence\TransactionRunner;
-use Mercatus\Core\Shared\Projection\ProjectionRunner;
 
 /**
  * Two walks in batches by ID on the bulk lane. The first goes through every catalog product: one whose
@@ -45,8 +44,7 @@ final class CatalogReconciler {
 	 * @param ProductRepository     $products     Catalog products.
 	 * @param OutsideEdits          $edits        Adopting what WooCommerce holds.
 	 * @param WooCatalog            $woo          WooCommerce.
-	 * @param AvailabilityProjector $projector    The projection.
-	 * @param ProjectionRunner      $runner       The projection runner.
+	 * @param CatalogProjection $projection   The product's rows (CTL-9, CTL-32, CTL-40).
 	 * @param TransactionRunner     $transactions Transactions.
 	 * @param EventPublisher        $events       Events.
 	 * @param AuditLog              $audit        Audit log.
@@ -56,8 +54,7 @@ final class CatalogReconciler {
 		private ProductRepository $products,
 		private OutsideEdits $edits,
 		private WooCatalog $woo,
-		private AvailabilityProjector $projector,
-		private ProjectionRunner $runner,
+		private CatalogProjection $projection,
 		private TransactionRunner $transactions,
 		private EventPublisher $events,
 		private AuditLog $audit,
@@ -123,7 +120,7 @@ final class CatalogReconciler {
 					continue;
 				}
 				$adopted = $this->edits->adopt( $product->wooProductId, 'reconcile' );
-				if ( $this->runner->rebuild( $this->projector, $product->id ) || $adopted ) {
+				if ( $this->projection->rebuild( $product->id ) || $adopted ) {
 					$count( 'repaired' );
 				}
 			}

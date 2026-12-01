@@ -58,6 +58,33 @@ final class StorefrontEdgeCacheHeaderTest extends WP_UnitTestCase {
 		}
 	}
 
+	public function testTheCategorySchemaAttributeValuesAndWholeCatalogAreEdgeCacheable(): void {
+		$administrator = $this->userAs( 'administrator' );
+		$category      = wp_insert_term( 'Clothing', 'product_cat' );
+		$this->assertIsArray( $category );
+		wp_set_current_user( $administrator );
+		$material = $this->data(
+			$this->call(
+				'POST',
+				'/attributes',
+				array(
+					'name' => 'Material',
+					'type' => 'select',
+				)
+			),
+			201
+		);
+		wp_set_current_user( 0 );
+
+		foreach ( array( '/catalog/categories/' . (string) $category['term_id'] . '/schema', '/catalog/attributes/' . (string) $material['id'] . '/terms', '/catalog/offers' ) as $route ) {
+			$request = new WP_REST_Request( 'GET', '/mercatus/v1' . $route );
+			$page    = rest_do_request( $request );
+			$this->assertSame( self::PUBLIC, $page->get_headers()['Cache-Control'] ?? null, $route );
+			$request->set_header( 'If-None-Match', $this->etag( $page ) );
+			$this->assertSame( 304, rest_do_request( $request )->get_status(), $route );
+		}
+	}
+
 	public function testActorSpecificResponsesArePrivate(): void {
 		$vendor = $this->vendorWithStore();
 

@@ -98,9 +98,19 @@ final class CatalogStorefront {
 		if ( array() === $row ) {
 			return '';
 		}
-		$card  = json_decode( (string) $row['card'], true );
-		$store = is_array( $card ) && is_array( $card['store'] ?? null ) ? $card['store'] : null;
-		$name  = null === $store
+		$card = json_decode( (string) $row['card'], true );
+
+		return self::line( is_array( $card ) && is_array( $card['store'] ?? null ) ? $card['store'] : null );
+	}
+
+	/**
+	 * The "Sold by" line for a card's store, as HTML: the store's name linked to its page, or the site's name
+	 * for the marketplace's own products.
+	 *
+	 * @param array<mixed>|null $store The card's store, or null.
+	 */
+	public static function line( ?array $store ): string {
+		$name = null === $store
 			? esc_html( (string) get_bloginfo( 'name' ) )
 			: '<a href="' . esc_url( (string) ( $store['url'] ?? '' ) ) . '">' . esc_html( (string) ( $store['name'] ?? '' ) ) . '</a>';
 

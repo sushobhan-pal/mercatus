@@ -10,6 +10,7 @@ declare( strict_types=1 );
 namespace Mercatus\Core\Tests\Integration\Store;
 
 use Mercatus\Core\Tests\Integration\Catalog\CatalogTestHelpers;
+use Mercatus\Core\Tests\Integration\Catalog\Tier2TestHelpers;
 use WP_UnitTestCase;
 
 /**
@@ -19,6 +20,7 @@ use WP_UnitTestCase;
 final class VendorRichTextSanitizationTest extends WP_UnitTestCase {
 
 	use CatalogTestHelpers;
+	use Tier2TestHelpers;
 
 	public function testTheDescriptionKeepsOnlyTheAllowList(): void {
 		$this->vendorWithStore();
@@ -68,5 +70,21 @@ final class VendorRichTextSanitizationTest extends WP_UnitTestCase {
 		$this->assertStringContainsString( '<strong>map</strong>', $product['description'] );
 		$this->assertMatchesRegularExpression( '#<a href="https://maps.example/" rel="nofollow ugc">source</a>#', $product['description'] );
 		$this->assertSame( array( 'Old map', 'Hand-coloured', array( 'Antique' ) ), array( $product['name'], $product['short_description'], $product['tags'] ) );
+	}
+
+	public function testValuesVendorsTypeArePlainText(): void {
+		$clothing = self::productCategory( 'Clothing' );
+		$material = $this->tier2( 'Material', 'select' );
+		$this->mapCategory( $clothing, array( array( 'attribute_id' => $material ) ) );
+		$this->vendorWithStore();
+
+		$product = $this->createProduct(
+			array(
+				'categories'     => array( $clothing ),
+				'specifications' => array( $material => '<b onclick="steal()">Raw</b> silk<script>alert(1)</script>' ),
+			)
+		);
+
+		$this->assertSame( 'Raw silk', $product['specifications'][0]['values'][0]['name'] ?? null );
 	}
 }

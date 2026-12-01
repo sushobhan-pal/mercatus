@@ -204,6 +204,37 @@ final class Multilingual {
 	}
 
 	/**
+	 * The site's default language, or '' without a multilingual plugin.
+	 */
+	public function defaultLanguage(): string {
+		$language = $this->wpml() ? apply_filters( 'wpml_default_language', null ) : self::polylang( 'pll_default_language' ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- WPML's public hook.
+
+		return is_string( $language ) ? $language : '';
+	}
+
+	/**
+	 * A term's language, or '' (CTL-30). For WPML it's the language whose translation of the term is the term
+	 * itself, through `wpml_object_id`, the documented way to map terms.
+	 *
+	 * @param int    $term_id  Term.
+	 * @param string $taxonomy Its taxonomy.
+	 */
+	public function termLanguage( int $term_id, string $taxonomy ): string {
+		if ( $this->wpml() ) {
+			foreach ( $this->languages() as $language ) {
+				if ( (int) apply_filters( 'wpml_object_id', $term_id, $taxonomy, false, $language ) === $term_id ) { // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- WPML's public hook.
+					return $language;
+				}
+			}
+
+			return '';
+		}
+		$language = self::polylang( 'pll_get_term_language', $term_id );
+
+		return is_string( $language ) ? $language : '';
+	}
+
+	/**
 	 * A term's translation into a language, or the term itself.
 	 *
 	 * @param int    $term_id  Term.

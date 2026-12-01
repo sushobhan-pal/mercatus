@@ -1,10 +1,10 @@
 # `core.catalog` — Decision File
 
-**Status:** Implemented for 5a (2026-11-30). Approved 2026-11-11.
-**Phase / position:** Phase 3, module 5a in ROAD-3 (products). Before module 5b (discovery) starts, this file gains its sections and open questions, approved the same way.
-**Branch:** `core.catalog`
+**Status:** 5a Implemented (2026-11-30; approved 2026-11-11). 5b Approved (2026-11-30).
+**Phase / position:** Phase 3, modules 5a (products) and 5b (discovery) in ROAD-3. 5b's parts are marked "5b (discovery)" in each section, and its decisions start at CTL-30. They're approved the same way before 5b starts.
+**Branch:** `core.catalog` (5a, merged as #18); `core.catalog-5b` (5b)
 **Depends on:** `core.store` (module 4)
-**Implements master rules:** ROAD-3 row 5a, SCOPE-2 (Catalog: vendor ownership of WooCommerce products, the availability projection, media ownership and quotas, moderation basics), SCOPE-3 (Mercatus's offer block on store pages), CAT-1, CAT-5, ARCH-9, ARCH-10, ARCH-12 (price and stock copies, projection sync, the nightly reconciler), ARCH-13 (the Products, Media and Moderation screens), API-1, API-2 (Vendor products & offers, Media, and the 5a part of Catalog), API-3 (coalesced projection rebuilds), DATA-1, DATA-2 (`catalog_products`, `vendor_offers`, `offer_locations`, `inventory_balances`, `inventory_movements`, `media_ownership`, `offer_availability`), DRY-2 (the projection runner), PLAT-3 (L2 groups `mercatus_offers` and `mercatus_availability`, L3 headers on the public catalog reads), PLAT-5, PLAT-7, PLAT-9, PLAT-10, PLAT-11, SEC-2, SEC-3, SEC-4, SEC-7 (product rich text, the MIME and SVG policy), SEC-8, STO-12, TEST-2, TEST-3 row 6 (the 5a half)
+**Implements master rules:** ROAD-3 row 5a, SCOPE-2 (Catalog: vendor ownership of WooCommerce products, the availability projection, media ownership and quotas, moderation basics), SCOPE-3 (Mercatus's offer block on store pages), CAT-1, CAT-5, ARCH-9, ARCH-10, ARCH-12 (price and stock copies, projection sync, the nightly reconciler), ARCH-13 (the Products, Media and Moderation screens), API-1, API-2 (Vendor products & offers, Media, and the 5a part of Catalog), API-3 (coalesced projection rebuilds), DATA-1, DATA-2 (`catalog_products`, `vendor_offers`, `offer_locations`, `inventory_balances`, `inventory_movements`, `media_ownership`, `offer_availability`), DRY-2 (the projection runner), PLAT-3 (L2 groups `mercatus_offers` and `mercatus_availability`, L3 headers on the public catalog reads), PLAT-5, PLAT-7, PLAT-9, PLAT-10, PLAT-11, SEC-2, SEC-3, SEC-4, SEC-7 (product rich text, the MIME and SVG policy), SEC-8, STO-12, TEST-2, TEST-3 row 6 (the 5a half); for 5b: ROAD-3 row 5b, SCOPE-2 (category-scoped attributes, the facet projection), SCOPE-3 (Mercatus's catalog block), CAT-2, CAT-3, CAT-4, CAT-5 (the facet, search and count reads), ARCH-3 (Core's `CatalogSearchPort`), ARCH-9 (the catalog block), ARCH-13 (the Attributes screen), API-2 (the rest of Catalog, and the attribute administration endpoints), DATA-2 (`categories`, `attributes`, `attribute_values`, `category_attribute_maps`, `catalog_facets`, and the new `product_specifications`, `catalog_search` and `catalog_facet_counts`), PLAT-3 (L2 groups `mercatus_facets` and `mercatus_categories`), PLAT-10 (the `GET /catalog/offers` and schema rows), PLAT-11, SEC-7 (vendors' new values as plain text), TEST-1 Layer 3 (`CatalogSearchPortConformanceTrait`), TEST-3 row 6 (the 5b half), and ROAD-3's Phase 3 exit gate
 
 Rules for this file (P-4, DRY-4): cite master IDs instead of restating them, never contradict the master document, and give each decision made here a local ID using the module's short code (for example `KER-1`). If this module needs a master rule changed, the master document changes first.
 
@@ -41,7 +41,7 @@ Local IDs use the code `CTL`, since `CAT` is the master document's own prefix.
   - **5b (discovery):**
     - the category index (`categories`), Tier 2 attributes, `category_attribute_maps`, `catalog_facets` and facet counts (CAT-2 to CAT-4);
     - the category schema and attribute-terms endpoints, the catalog block and the implementation of `CatalogSearchPort`;
-    - search, category and attribute filters on `GET /catalog/offers`, and searching near a place (CAT-6).
+    - search, category and attribute filters on `GET /catalog/offers`. Searching near a place (CAT-6) was listed here too; it's Pro's (CTL-43).
   - **`core.orders`:** checkout reservations (`inventory_reservations`, ORD-1) and the single stock deduction (`StockSingleDeductionTest`). Until then, WooCommerce's own stock reduction for an order is adopted as an outside change (CTL-11).
   - **`core.shipping` and `core.tax`:** shipping classes, and a product's tax status and class. Products keep WooCommerce's defaults until those modules add the fields.
   - **Later:**
@@ -61,6 +61,26 @@ Local IDs use the code `CTL`, since `CAT` is the master document's own prefix.
      - the store page's products block, the public catalog endpoints and the "Sold by" line;
      - multilingual support, with vendors' translations;
      - the seeder step and ceilings, and the end-to-end specs.
+- **5b (discovery):**
+  - **In:**
+    - **The category index (CAT-3):** `categories` holds WooCommerce's product categories with a materialized path, depth and leaf flag, kept in step with WooCommerce (CTL-30). `GET /catalog/categories` reads it, with the same response (CTL-17).
+    - **Tier 2 attributes (CAT-2, CTL-31):** filtering and specification attributes in `attributes` and `attribute_values`, never `pa_*` taxonomies, and `category_attribute_maps`, which give a category branch its allowed and required attributes (CTL-33). They come in four types (CTL-37). Administrators and managers holding `attributes.manage` manage them, and vendors may add values (CTL-38).
+    - **Specifications:** the product form shows the attributes the product's categories allow, and the vendor fills them in. The values live in `product_specifications` (CTL-36), and publishing needs the required ones (CTL-39).
+    - **Facets (CAT-4):** `catalog_facets`, a projection built with the availability rows (CTL-32). Counts are precomputed per category and approximate otherwise (CTL-41), and shared variation attributes filter too (CTL-42).
+    - **Search:** Core's `CatalogSearchPort` over the projections (ARCH-3, CAT-5, CTL-34). `GET /catalog/offers` opens to the whole catalog (CTL-15): text (CTL-40), a category branch, attributes and a price range, with facet counts.
+    - **Endpoints (API-2):** `GET /catalog/categories/{id}/schema` and `GET /catalog/attributes/{id}/terms`, and the attribute administration endpoints master v2.13 added (CTL-35).
+    - **The catalog block** on a Catalog page (CTL-44), and the dashboard's Attributes screen.
+    - **Multilingual (PLAT-11):** translated categories (CTL-30), and attributes and values (CTL-45).
+    - **The seeder's 5b part, PLAT-10's catalog ceilings and `HundredThousandProductFacetBenchmarkTest`,** and an end-to-end spec.
+  - **Out:**
+    - External search engines, synonyms and typo tolerance: Pro's Advanced Catalog, behind `CatalogSearchPort` (`ExternalSearchPortConformanceTest`).
+    - WooCommerce's shop, category and layered-navigation pages stay WooCommerce's (SCOPE-3). Mercatus's catalog lives in its own block.
+    - Searching near a place: Pro's Multi-Location (CTL-43).
+    - **Later:** free-text attributes (CTL-37), and filtering without page reloads (CTL-44).
+  - **Increments:**
+    4. **Categories and attributes:** the category index, Tier 2 attributes, values and category maps, the schema and terms endpoints, the Attributes screen, specifications in the product form and in WooCommerce's product editor, vendors' new values, and the publishing check.
+    5. **Facets and search:** `catalog_facets` and the precomputed counts, the search text, `CatalogSearchPort`, `GET /catalog/offers` for the whole catalog with filters and facets, the variation filters, and the catalog block.
+    6. **Multilingual, scale and end to end:** translated attributes and values, the seeder's 5b part, the ceilings, the facet benchmark and the end-to-end spec.
 
 ## 2. Data
 - **`catalog_products` (DATA-2):** one row per product.
@@ -109,6 +129,16 @@ Local IDs use the code `CTL`, since `CAT` is the master document's own prefix.
   - Mercatus writes WooCommerce's regular and sale prices, sale dates, stock quantity, stock status, "manage stock" and backorders as copies, through CRUD setters (ARCH-12).
   - Tags and attribute values that vendors create are WordPress terms (CTL-21). A product's translations are WooCommerce products of their own, linked through the multilingual plugin (CTL-25).
 - **Seeder slice:** §9.
+- **5b (discovery):**
+  - **`categories` (DATA-2, CTL-30):** one row per WooCommerce product category, in every language: `category_id` (the term), `original_id` (the category in the site's default language, or itself), `language`, `parent_id` (in its own language), `path` (originals: their ancestors' IDs and their own, such as `/12/45/301/`), `depth`, `is_leaf`, `sort_order` (WooCommerce's category order), `name`, `slug`, `updated_at`, `version` (moved on whenever the row or its map changes, CTL-33). Keys as DATA-2, plus `(parent_id, language, name)` for lists and `original_id`.
+  - **`attributes` (DATA-2):** `slug`, `name`, `i18n` (each language's name, CTL-45), `type` (`select`, `multiselect`, `number` or `boolean`, CTL-37), `unit`, `is_filterable`, `woo_attribute_id` (the shared variation attribute it mirrors, or `0`, CTL-42), `sort_order`, `created_at`, `updated_at`, `version`. Keys as DATA-2.
+  - **`attribute_values` (DATA-2):** `attribute_id`, `slug`, `name`, `i18n` (CTL-45), `term_id` (the WooCommerce term it mirrors, or `0`, CTL-42), `created_by` (the vendor who added it, or `0`, CTL-38), `sort_order`, `created_at`. Keys as DATA-2.
+  - **`category_attribute_maps` (DATA-2, CTL-33):** `category_id`, `category_path`, `attribute_id`, `is_required`, `sort_order`. Keys as DATA-2.
+  - **`catalog_facets` (DATA-2, CTL-32):** one row per product, attribute value and location, in every state but `deleted`, like the availability rows: `catalog_product_id`, `attribute_id`, `value_id`, `numeric_value`, `location_id`, `is_purchasable`, `updated_at`. DATA-2 makes it the category filter index too: a product's categories are rows under the reserved attribute `0`, whose values are original category IDs, ancestors included (CTL-47). Keys as DATA-2.
+  - **`product_specifications` (new; CTL-36, master v2.13):** a product's Tier 2 values, one row per catalog product, attribute and value: `catalog_product_id`, `attribute_id`, `value_id` (`0` for a number), `numeric_value` (`DECIMAL(20,6)`, for a number), `updated_at`. Keys: PK `id`; UNIQUE `(catalog_product_id, attribute_id, value_id)`; INDEX `(attribute_id, value_id)`.
+  - **`catalog_search` (new; CTL-40, master v2.13):** one row per catalog product and language: `catalog_product_id`, `language`, `text` (the name, SKU, category names and specification values in that language), `updated_at`. Keys: PK `id`; UNIQUE `(catalog_product_id, language)`; FULLTEXT `(text)`.
+  - **`catalog_facet_counts` (new; CTL-41, master v2.13):** for each category (`0` for the whole catalog), the number of purchasable products in its branch with each attribute value, and each number attribute's lowest and highest value: `category_id`, `attribute_id`, `value_id`, `product_count`, `min_value`, `max_value`, `updated_at`. Keys: PK `id`; UNIQUE `(category_id, attribute_id, value_id)`.
+  - Further indexes are fixed during implementation against the scale data, as 5a's were.
 
 ## 3. Settings
 Changed by an administrator only:
@@ -116,6 +146,8 @@ Changed by an administrator only:
 - `core.catalog.upload_max_mb`: the largest image a vendor may upload (CTL-24). Default: 5.
 - `core.catalog.vendor_media_quota_mb`: each vendor's total media space, generated sizes included (CTL-24). Default: 500.
 - `core.catalog.show_sold_by`: whether WooCommerce's product pages and lists show "Sold by" (CTL-16). Default: on.
+- **5b (discovery):**
+  - `core.catalog.catalog_page`: the page showing the catalog block (CTL-44). Set on the first wp-admin load after activation, as the store list page is (STO-10).
 
 ## 4. API
 Routes follow API-1 through the route pipeline (IDN-21). A product's `{id}` is its WooCommerce product ID, or one of its translations' IDs (CTL-3, CTL-25).
@@ -143,6 +175,26 @@ Routes follow API-1 through the route pipeline (IDN-21). A product's `{id}` is i
   - `POST /products/{id}/approve`, `POST /products/{id}/reject` and `POST /products/{id}/take-down`, the last two with a reason.
 - **Not found (SEC-4, TM-3, TM-4):** another vendor's product, offer or media, the marketplace's own products for vendors, and a product the public can't see, are 404.
 - **Idempotency:** only `POST /me/products` requires a key; every other `POST` accepts one (IDN-9).
+- **5b (discovery):**
+  - **Public:**
+    - `GET /catalog/categories?parent_id=X` reads the index (CTL-30) and adds `depth`; `has_children` comes from the leaf flag.
+    - `GET /catalog/categories/{id}/schema`: the attributes mapped to the category's branch, each with its type, unit and whether it's required, and the first values of each select (CAT-3, CTL-33).
+    - `GET /catalog/attributes/{id}/terms?search=&cursor=`: an attribute's values, searched by the start of their names, with cursors (CAT-3).
+    - `GET /catalog/offers`: `store` becomes optional, and without it the list covers the whole catalog, the marketplace's own products included (CTL-15, CTL-23). New parameters:
+      - `search` (CTL-40) and `category` (a branch);
+      - `attributes`, keyed by attribute ID: value IDs, any of which matches, or a `min` and `max` for a number; every attribute given must match. Shared variation attributes filter through their linked attributes (CTL-42);
+      - `min_price` and `max_price`;
+      - `orderby` gains `relevance`, the default with a search, beside `id` (newest) and `price`.
+    - Its response gains `facets`: counts by attribute and value, each number attribute's range, and whether the counts are approximate (CAT-4, CTL-41).
+    - Ceilings as PLAT-10. The schema and terms reads send L3 headers too (PLAT-3, since master v2.13).
+  - **The vendor:**
+    - `GET` and `PATCH /me/products/{id}` carry `specifications`, keyed by attribute ID: value IDs or, for a select or multi-select, new values' names, created on the way (CTL-38); or a number (CTL-36, CTL-37).
+    - `PATCH` merges them by attribute: an attribute given is set, after checking it against the schema of the product's categories (CTL-33), and `null` removes it.
+    - `POST /me/products/{id}/publish` refuses a product missing required attributes, naming them (CTL-39).
+  - **Administrators, and managers holding `attributes.manage` (CTL-38; master v2.13, CTL-35):**
+    - `GET /attributes` (with a search and cursors) and `POST /attributes`; `GET`, `PATCH` and `DELETE /attributes/{id}`;
+    - `GET /attributes/{id}/values` (with a search, cursors, and who added each), `POST /attributes/{id}/values`, `PATCH` and `DELETE /attributes/{id}/values/{value_id}`, and `POST /attributes/{id}/values/{value_id}/merge`, into another value of the same attribute;
+    - `GET` and `PUT /categories/{id}/attributes` (`If-Match`, the category's version): the attributes a category maps, and whether each is required.
 
 ## 5. Events and hooks
 - **Events emitted (KER-8):**
@@ -168,6 +220,19 @@ Routes follow API-1 through the route pipeline (IDN-21). A product's `{id}` is i
   - WooCommerce's template hooks and WordPress's block hooks for "Sold by" (CTL-16);
   - the multilingual plugin's documented API for translations (CTL-25).
 - **Filters:** none of its own. ARCH-8 point 6 names no catalog decision point.
+- **5b (discovery):**
+  - **Events emitted:** `catalog.attribute.created`, `.updated` and `.deleted`; `catalog.attribute_value.created` (with the vendor, when a vendor adds one, CTL-38), `.updated`, `.merged` and `.deleted`; `catalog.category_map.updated`. Payloads carry IDs, never names (SEC-7).
+  - **Audit entries:** each event above.
+  - **Bulk-lane work:**
+    - a full category sync after every category change, at activation and nightly, coalesced (`catalog.categories.sync`, CTL-30); a moved category's products' facets are rebuilt in batches (increment 5);
+    - a merged or deleted value, or a deleted attribute, rebuilds the products that had it, in batches (CTL-36, CTL-38);
+    - the counts of the categories whose products' facets changed, coalesced per category (CTL-41).
+    - A product's facets and search text are rebuilt with its rows (CTL-32, CTL-40).
+  - **WordPress and WooCommerce hooks used:**
+    - `created_product_cat`, `edited_product_cat` and `delete_product_cat`, and the term meta `order`, which WooCommerce keeps a category's place in (CTL-30);
+    - `set_object_terms`, for a product's categories changed outside Mercatus (CTL-11);
+    - `woocommerce_attribute_added`, `woocommerce_attribute_updated` and `woocommerce_attribute_deleted`, and the term hooks of `pa_*` taxonomies, for the linked variation filters (CTL-42);
+    - WooCommerce's product data tabs, for the Specifications tab (CTL-36).
 
 ## 6. UI
 - **Dashboard (ARCH-13):**
@@ -185,6 +250,12 @@ Routes follow API-1 through the route pipeline (IDN-21). A product's `{id}` is i
   - A `mercatus/store-products` block on the store page, server-rendered from the projection and paged with cursors.
   - The "Sold by" line on WooCommerce's pages (CTL-16). WooCommerce's shop and category pages stay WooCommerce's (SCOPE-3).
 - **Language:** CTL-25.
+- **5b (discovery):**
+  - **Dashboard:**
+    - **Attributes,** for administrators and managers holding `attributes.manage` (CTL-38): attributes and their values, with renaming, merging and deleting values (the ones vendors added marked), each name in every language (CTL-45), and the category branches that allow or require each attribute.
+    - **The product form** gains Specifications: the schema of its categories, with required attributes marked (CTL-39), new values typed into a select (CTL-38), and values that no longer apply marked for removal (CTL-36).
+  - **WooCommerce's product editor:** a Specifications tab, where administrators edit any product's values; the marketplace's own products get theirs there (CTL-23, CTL-36).
+  - **Storefront:** the `mercatus/catalog` block on a Catalog page (CTL-44): a search box, the category tree, filters with counts, results with "Sold by" (CTL-16), and the next page, rendered on the server from the projections (CAT-5).
 
 ## 7. Extension seams
 - **Product types:** `product_type` already allows Pro's booking, subscription and auction types. A product-type contract lets Pro add a type's fields and rules without changing Core.
@@ -195,6 +266,9 @@ Routes follow API-1 through the route pipeline (IDN-21). A product's `{id}` is i
 - **Media quotas:** the quota comes from one contract, so Pro's Memberships can give each plan its own.
 - **The projection runner:** 5b's facets and Pro's projections reuse it (DRY-2).
 - **Store page blocks:** the products block joins core.store's blocks; `core.reviews` adds its own.
+- **5b (discovery):**
+  - **Search engines:** `CatalogSearchPort` (ARCH-3). Core searches its projections; Pro's Advanced Catalog swaps in external engines, which index from the same events. Before any adapter exists, `CatalogQuery` gains the store, a price range, number ranges and the sort, and `CatalogSearchResult` each number attribute's range.
+  - **Attribute types:** a type contract, so Pro can add types (such as dates or colour swatches) without changing Core (CTL-37).
 
 ## 8. Tests
 - **TEST-3 row 6, the 5a half:**
@@ -232,6 +306,27 @@ Routes follow API-1 through the route pipeline (IDN-21). A product's `{id}` is i
   | TM-28 | `VendorRichTextSanitizationTest` |
   | TM-29 | `UploadMimeSvgPolicyTest`, `MediaOwnershipQuotaTest` |
   | TM-38 | `StorefrontEdgeCacheHeaderTest`, with the public catalog reads added |
+- **5b (discovery):**
+  - **TEST-3 row 6, the 5b half:**
+    - unit: `TwoTierAttributePolicyTest` (CAT-2: what's Tier 1 and Tier 2, and that a Tier 2 attribute never becomes a `pa_*` taxonomy) and `MaterializedCategoryPathTest` (paths, depths, leaves and moves);
+    - integration: `CatalogFacetIndexQueryTest` (filters, branches and counts read only the projections, with no `wp_postmeta` or `wp_term_relationships` joins);
+    - scale: `HundredThousandProductFacetBenchmarkTest`.
+  - **Contract (TEST-1 Layer 3):** `CatalogSearchPortConformanceTrait`, which Core's search passes and Pro's adapters will (`ExternalSearchPortConformanceTest`, row 14).
+  - **Added by the threat model:** `VendorRichTextSanitizationTest` (TM-28) gains the values vendors add (CTL-38).
+  - **Extra:**
+    - `CategoryIndexSyncTest` (CTL-30): new, renamed, moved and deleted categories, and translated ones with WPML and with Polylang.
+    - `ProductSpecificationsTest` (CTL-36, CTL-37): each type's values, the schema checks, setting and removing by attribute, values left from earlier categories, and the Specifications tab.
+    - `RequiredAttributesTest` (CTL-39): publishing refused with the missing attributes named, drafts allowed, and a requirement added later.
+    - `AttributeAdministrationTest` (CTL-38): the endpoints and `attributes.manage`, merging and deleting values, and the products rebuilt.
+    - `VendorCreatedAttributeValueTest` (CTL-38): new values are plain text, matched against existing ones ignoring case, and audited.
+    - `CatalogFullTextSearchTest` (CTL-40): words in any order, short words, relevance, and each language's text.
+    - `FacetCountsTest` (CTL-41): precomputed counts follow changes, and approximate counts are marked.
+    - `VariationAttributeFilterTest` (CTL-42): linked attributes and values follow WooCommerce, and only purchasable variations count.
+    - `AttributeTranslationTest` (CTL-45): names in each language, with WPML and with Polylang.
+    - `CategorySchemaEndpointTest`, `AttributeTermsEndpointTest`, `CatalogSearchEndpointTest` and `CatalogBlockTest` (CTL-44).
+    - `IdorActorMatrixTest` gains the attribute routes, and `StorefrontEdgeCacheHeaderTest` the schema and terms reads.
+  - **JS (Vitest):** the Attributes screen and the Specifications section.
+  - **End to end:** an administrator maps an attribute to a category; a vendor fills it in, adds a new value and publishes; a buyer searches the catalog, filters by the category and the value, and finds the product.
 
 ## 9. Scale
 - **Seeder slice:** `database/seeders/steps/core.catalog.php` creates, through WooCommerce CRUD (KER-12):
@@ -247,6 +342,9 @@ Routes follow API-1 through the route pipeline (IDN-21). A product's `{id}` is i
   - A WooCommerce product list, with "Sold by" and the purchasability check: 0 warm and 1 cold for the whole page.
   - The reconciler: a fixed number per batch.
   - PLAT-10's `GET /catalog/offers` row (24 items with facets) is 5b's gate.
+- **5b (discovery):**
+  - **Seeder:** indexes the 5,000 categories; makes PLAT-10's 2,000 Tier 2 attributes with their values; maps each top-level branch to a few dozen of them; gives every product its specification values; then builds the facets.
+  - **Ceilings:** PLAT-10's rows: `GET /catalog/offers` with 24 items and facets, 0–1 warm and at most 3 cold; `GET /catalog/categories/{id}/schema`, 0 warm and at most 2 cold. Also a page of terms (0 warm, 1 cold) and a product's facet rebuild (a fixed number). `HundredThousandProductFacetBenchmarkTest` runs the filter and count queries on the full data set.
 
 ## 10. Decisions
 - **CTL-1 Ownership (SEC-8, G-SEC-7).**
@@ -494,8 +592,170 @@ Routes follow API-1 through the route pipeline (IDN-21). A product's `{id}` is i
   - **Tests:** `OutsideEditAdoptionTest`, `MarketplaceProductAdoptionTest`, `ProjectionDriftReconcilerTest`, `ProductVisibilityFollowsStoreTest`, `CatalogOffersEndpointTest`, `SoldByLineTest`, the catalog reads in `StorefrontEdgeCacheHeaderTest`, `VendorProductTranslationTest` and `MultilingualProductTest` (with WPML and with Polylang, through fakes of their APIs), `CatalogSeedStepTest`, `CatalogScenarios`, `catalog.spec.js`, and Vitest for the language switcher.
   - **Verified:** CI passes on the latest versions, the minimum and the next PHP, with the end-to-end specs on the latest. Locally, the end-to-end specs also pass on WordPress 6.6 with WooCommerce 9.2, and the scale gate on a 1% data set.
 
+- **CTL-30 The category index (CAT-3, CTL-17).**
+  - `categories` mirrors WooCommerce's product categories: administrators keep managing them in WooCommerce (CTL-21), and Mercatus indexes them.
+  - A new, renamed, reordered or moved category is indexed at once; a moved branch's paths change in one statement. A deleted one's row goes, and its children, which WordPress moves up to its parent, are indexed again. WordPress re-saves the deleted category's products' categories, which rebuilds their facets.
+  - Every change also queues a full sync on the bulk lane, coalesced, and so do activation and the nightly reconciler (CTL-12). It catches what no hook reports, such as translations a multilingual plugin links after the save.
+  - With a multilingual plugin, every language's categories have rows of their own, so a list stays one indexed query in the visitor's language. Each row names its original, the category in the site's default language, as a product family does (CTL-25), and paths hold originals, so branches, filters, counts and attribute maps are the same in every language. (Refined in increment 4: the approved text kept each language's names on the original's row; CTL-46.)
+  - `GET /catalog/categories` reads the index instead of WordPress's term query, with the same response and cursors, plus `depth` (CTL-27).
+- **CTL-31 Two tiers (CAT-2).**
+  - Tier 1 is 5a's: the WooCommerce attributes that make a variable product's variations (CTL-21).
+  - Tier 2 is 5b's: the specifications buyers filter by, such as Material or Screen size, kept in Mercatus's tables and never registered as `pa_*` taxonomies (G-DB-2).
+- **CTL-32 Facets are a projection (CAT-4, DRY-2).**
+  - The shared runner rebuilds a product's `catalog_facets` rows together with its availability rows, from the same sources, so they share its purchasability, categories and location. Filters and counts read only purchasable rows, as lists do.
+  - A product's rows hold its specification values (CTL-36), and its categories under the reserved attribute `0`: one row for each category on the path of each of its categories. A branch is then one indexed lookup, and `wp_term_relationships` is never joined (CAT-5, Phase 3's exit gate).
+  - Facets hold all of a product's values; a category's schema decides which filters its pages show (CTL-33).
+- **CTL-33 Schemas follow the category tree (CAT-3).**
+  - A map on a category applies to its whole branch: a category's schema is the union of the maps on its path, and an attribute is required when any of them requires it.
+  - `category_path` lets one indexed prefix query find the maps that apply.
+  - A map change rebuilds no facet rows (CTL-32); it refreshes the branch's cached schemas.
+  - A category's map is replaced as a whole (`PUT`), guarded by the category's `version` (PLAT-9).
+- **CTL-34 Search reads only projections (CAT-5).**
+  - Core's `CatalogSearchPort` filters through `catalog_facets` joined with `offer_availability`, pages with cursors, and never reads `wp_postmeta`, `wp_term_relationships` or WooCommerce's product queries.
+  - Results come newest first, by price, or by relevance with a search.
+- **CTL-35 Master v2.13.** These needed the master document changed before approval; master v2.13 made them (merged 2026-11-30):
+  - **CAT-2:** `product_specifications` joins Tier 2's tables (CTL-36).
+  - **CAT-3:** its paths gain the `/catalog` prefix that API-2 gives them, so they can't be confused with the attribute administration routes.
+  - **CAT-5:** lists may also read the `catalog_search` and `catalog_facet_counts` projections (CTL-40, CTL-41).
+  - **API-2:** the attribute administration endpoints (CTL-38).
+  - **DATA-2:** `product_specifications`, `catalog_search` and `catalog_facet_counts`.
+  - **PLAT-3:** the schema and terms reads join the public reads that send L3 headers.
+
+- **CTL-36 Specification values (OQ-9).**
+  - A product's Tier 2 values live in a new Mercatus table, `product_specifications`: one row per catalog product, attribute and value, with a number's value in `numeric_value`. Master v2.13 added it to CAT-2 and DATA-2.
+  - One set serves every translation of a product (CTL-25). Changing it bumps the product's version (CTL-7), and rebuilds its facet rows and search text (CTL-32, CTL-40).
+  - Values are checked against the schema of the product's categories when they're set (CTL-33). Values left from earlier categories stay until the vendor removes them: the form marks them, and the new categories' pages show no filter for them.
+  - Merging or deleting a value changes its rows in one statement, then rebuilds the affected products on the bulk lane.
+  - Administrators edit any product's values in a Specifications tab of WooCommerce's product editor, through the same command and checks. That's where the marketplace's own products get theirs, since administrators manage them in WooCommerce (CTL-23).
+- **CTL-37 Attribute types (OQ-10).**
+  - Select (one value), multi-select (several), number (an exact decimal in the attribute's unit, filtered by a range), and yes or no. A yes-or-no attribute has two fixed values, so it filters like a select.
+  - Each type is one class behind a type contract (checking, storing, filtering and showing values), so Pro can add types (§7).
+  - Free text isn't a type in 5b: it would be vendor text in every language, with no filter to justify it.
+- **CTL-38 Who manages attributes (OQ-11).**
+  - Administrators, and managers holding a new `attributes.manage` permission, manage Tier 2 attributes, their values and the category maps on the dashboard's Attributes screen, through the administration endpoints master v2.13 added to API-2.
+  - **Vendors** choose values, and may add values to a select or multi-select from the product form, as they may to shared variation attributes (CTL-21):
+    - plain text, matched against the attribute's values ignoring case before a new one is created;
+    - created in the product's original language (CTL-45);
+    - audited with the vendor who added it (`catalog.attribute_value.created`), and marked on the Attributes screen, where administrators and managers rename, merge or delete it.
+  - Number and yes-or-no attributes take no new values.
+- **CTL-39 Required attributes (OQ-12).**
+  - Publishing needs every attribute that the schema of the product's categories requires, as it needs a regular price (CTL-22). `POST /me/products/{id}/publish` refuses with 422, naming the missing attributes. Drafts may be incomplete.
+  - A change to a published product can't remove a required value.
+  - A requirement added later unpublishes nothing: published products stay published, their vendors see what's missing, and they need it the next time they publish.
+  - The marketplace's own products aren't checked; administrators see what's missing in the Specifications tab (CTL-36).
+- **CTL-40 Text search (OQ-13).**
+  - Each catalog product has one row per language in a new `catalog_search` table, holding its name, SKU, category names and specification values in that language. It's rebuilt with the product's other rows (CTL-32). Master v2.13 added it to DATA-2, and to the projections CAT-5's lists read.
+  - A search uses the table's FULLTEXT index in natural-language mode, joined with the purchasable rows, and sorts by relevance. Results by relevance stop at the first 1,000 matches, as approximate counts do (CTL-41).
+  - A search whose words are all shorter than the server's minimum (three letters by default) matches names by prefix instead.
+  - Languages written without spaces, such as Chinese or Japanese, match only whole runs of text, since MariaDB has no ngram parser. Pro's external engines serve them better.
+- **CTL-41 Facet counts (OQ-14, CAT-4).**
+  - A new `catalog_facet_counts` table keeps, for each category and for the whole catalog, the number of purchasable products with each attribute value, and each number attribute's lowest and highest value. Master v2.13 added it to DATA-2, and to the projections CAT-5's lists read.
+  - It's updated on the bulk lane as products' facets change, coalesced per category, so it may trail the catalog by a few seconds. A category's own page, with no search, other filters or store, reads its counts there without counting.
+  - With a search, filters or a store, counts come from the first 1,000 matches, and the response marks them approximate.
+  - Subcategories' counts are rows of the reserved category attribute (CTL-32).
+- **CTL-42 Variation attributes as filters (OQ-15).**
+  - Each shared variation attribute (a `pa_*` taxonomy, CTL-21) gets a linked multi-select in `attributes`, whose values mirror its terms, since facets reference Tier 2 values (DATA-2). They follow WooCommerce's attribute and term changes, including the values vendors add there (CTL-21).
+  - A variable product's rows for it come from its purchasable variations, so Size M counts only while a variation in size M can be bought.
+  - Linked attributes take their names and translations from WooCommerce's terms, which are edited there. On the Attributes screen they can only be mapped to category branches, never required.
+  - A product's own variation attributes don't filter.
+- **CTL-43 Searching near a place is Pro's (OQ-16).**
+  - Core 5b adds no place search. Pro's Multi-Location adds it on the coordinates and `geo_cell` that locations and availability rows already hold (CAT-6), with `GeohashNeighbourCellsTest` and `GeoSearchHundredThousandOfferBenchmarkTest` (TEST-3 row 14).
+  - This corrects 5a's scope, which listed it for 5b (§1).
+- **CTL-44 The catalog page (OQ-17).**
+  - A `mercatus/catalog` block on a Catalog page that Mercatus creates on the first wp-admin load after activation and records in `core.catalog.catalog_page`, as it does the store list page (STO-10). A translation of the page counts as the page, as the dashboard's does (VEN-15).
+  - Rendered on the server from the projections (ARCH-9, CAT-5): a search box, the category tree by level, the filters of the browsed category's schema with their counts, results with "Sold by" (CTL-16), and the next page by cursor.
+  - Every filter is a plain link carrying the filters in its query string, so the page works without JavaScript and can be cached. Filter links carry `rel="nofollow"`, so crawlers don't walk every combination.
+  - Filtering without reloads, through WordPress's Interactivity API, can follow later.
+- **CTL-45 Translated attributes and values (OQ-18).**
+  - Mercatus keeps each Tier 2 attribute's and value's name in every language (`i18n`), edited on the Attributes screen with the language switcher the product form has (CTL-25), over the multilingual plugin's languages.
+  - Values vendors add are created in the product's original language (CTL-38); translating them is the marketplace's job, as for shared terms (CTL-21).
+  - Reads use the visitor's language, falling back to the original, and each language's search text uses its names (CTL-40). Linked variation attributes and categories follow the plugin's term translations (CTL-30, CTL-42).
+
+- **CTL-46 Categories and attributes (increment 4).**
+  - **Code:** migrations 0011 to 0015 create `categories`, `attributes`, `attribute_values`, `category_attribute_maps` and `product_specifications`. The domain gains `CategoryPath`, the `AttributeType` contract with its four types, `AttributeTiers`, `AttributeInput` and `CategorySchema`; Application gains the port `AttributeDirectory` and `AttributeFields`, which re-exports the limits for the routes (ARCH-2). Infrastructure gains `CategoryIndex`, `Attributes`, `Specifications`, `SpecificationsTab` and their repositories. The type contract stays in the domain until Pro needs it in Contracts.
+  - **Category index (CTL-30):**
+    - Rows exist for every language's categories, each naming its original, instead of one row per original with the names of each language. Lists then stay one indexed query in the visitor's language, by name with cursors as before, and a parent named in another language means its translation in the visitor's.
+    - Terms are read from WordPress's term tables in one query, past any multilingual plugin's filter. The multilingual adapter learned a term's language and the default language; the WPML and Polylang test fakes learned term translations.
+    - Category hooks wait while WooCommerce installs its default category, which the sync picks up.
+  - **Attributes (CTL-37, CTL-38):** slugs are lower-case letters, digits and hyphens, made from the name, with a short hash for a name with no Latin letters or digits. A yes-or-no attribute comes with its values `yes` and `no`. A linked attribute (CTL-42) refuses changes here. Beyond §4, `GET /attributes/{id}/values/{value_id}` gives a value's ETag for renaming.
+  - **Maps (CTL-33):** maps sit on original categories with their path. A category's schema is one join on path prefixes, since maps are few; `category_path` moves with its branch and is put right by the sync. Replacing a map bumps its category's version, the ETag `PUT` checks, and a map's entries carry each attribute's name and type.
+  - **Schema and values:**
+    - A schema costs two queries cold: the maps with their attributes, then each select's first 20 values with how many it has, through window functions (MySQL 8.0, MariaDB 10.6). That tells clients whether to search the rest.
+    - Schemas are cached in `mercatus_categories` under the attributes' and categories' revisions, and value pages in `mercatus_facets`. An unknown category or attribute is remembered as false, since the cache holds no null.
+  - **Specifications (CTL-36, CTL-39):**
+    - `PATCH` sets the attributes it names; a select takes a value ID or a typed name, yes or no takes `true` or `false`, and a number is stored as an exact decimal.
+    - Publishing checks the categories' required attributes only when the product isn't already published, and the 422 lists the missing attribute IDs.
+    - The Specifications tab lists the schema's attributes with up to 500 values per select. It saves after WooCommerce's own save, with a nonce and as an administrator; WooCommerce checks `edit_post` before the hook runs.
+  - **Not yet, as planned:**
+    - Merging or deleting a value, or deleting an attribute, changes products' values in one statement but doesn't yet move their versions. Increment 5's facet rebuild on the bulk lane will, product by product.
+    - Facets, search, counts, linked variation filters and the catalog block come in increment 5. Editing names in other languages, the seeder, the ceilings, the benchmark and the end-to-end spec come in increment 6.
+  - **Dashboard:** the Attributes screen (attributes, values with renaming, merging and deleting, and category maps) and the product form's Specifications section, with Vitest for both.
+  - **Tests:** `MaterializedCategoryPathTest`, `TwoTierAttributePolicyTest`, `AttributeInputTest` and `CategorySchemaTest` (unit); `CategoryIndexSyncTest`, `AttributeAdministrationTest`, `CategorySchemaEndpointTest`, `AttributeTermsEndpointTest`, `ProductSpecificationsTest`, `RequiredAttributesTest` and `VendorCreatedAttributeValueTest`; the schema and values reads in `StorefrontEdgeCacheHeaderTest`; typed values in `VendorRichTextSanitizationTest`. `IdorActorMatrixTest` covers the new routes from their metadata.
+  - **Verified locally:**
+    - The integration suite (349 tests) passes on MariaDB 11.4 with and without Redis, and on MySQL 8.0 with WordPress 6.6 and WooCommerce 9.2 on freshly started containers.
+    - The unit, architecture, contract and security suites (505 tests), PHPStan, WPCS, Deptrac, ESLint, Stylelint, Vitest (44 tests), the build and Redocly all pass.
+
+- **CTL-47 Facets and search (increment 5).**
+  - **Code:** migrations 0016 to 0018 create `catalog_facets`, `catalog_search` and `catalog_facet_counts`. Infrastructure gains `FacetProjector`, `SearchProjector` and `CatalogProjection`, which rebuilds a product's availability rows, then its facets, then its search text, wherever products were rebuilt before; `FacetWalk`, `FacetCounts`, `VariationFilters`, `CatalogSearch` (Core's `CatalogSearchPort`) and `CatalogPage`. `CatalogQuery` and `CatalogSearchResult` grew as §7 says.
+  - **Facets (CTL-32):**
+    - A product's categories are rows of their originals, ancestors included, so a branch is one indexed lookup in any language.
+    - A variable product's rows include its variations' linked values (CTL-42), purchasable while a variation with the value can be bought. The search text takes values' names from the facet rows.
+    - Merging or deleting a value, deleting an attribute or moving a category walks the products whose rows still name it (`catalog.facets.walk`, bulk lane, batches of 100): their versions move on and their rows are rebuilt. This settles CTL-46's "not yet".
+  - **Counts (CTL-41):**
+    - A product whose facets change queues a recount of each of its categories and of category `0`, the whole catalog, 10 seconds later and coalesced per category. A recount is one aggregation over `catalog_facets`.
+    - Each branch also keeps its total, which marks it as counted. A branch not yet counted is counted from its matches, as filtered queries are, and every count from matches is marked approximate.
+  - **Search (CTL-34, CTL-40):**
+    - One query finds the page's purchasable rows with their cards. It joins `catalog_facets` for the branch and the attribute filters and `catalog_search` for the text, and pages with keyset cursors. One more query counts.
+    - Words shorter than InnoDB's `innodb_ft_min_token_size` match names by prefix. Pages are cached under a revision that every product rebuild bumps.
+    - Core's `index()` does nothing, since `CatalogProjection` keeps the tables; `remove()` drops a product's rows. Both are there for Pro's engines.
+    - A store alone keeps its plain list (CTL-15); a store with a search or filters is searched like the catalog.
+  - **API:** `mercatus_category_unknown` (404) names an unknown category and `mercatus_catalog_query_invalid` (422) the filter that doesn't fit. The item schema's `x-mercatus-page` puts `facets` beside the page in the OpenAPI document.
+  - **Variation filters (CTL-42):** the mirror reads WooCommerce's attribute table directly, since WooCommerce's hooks fire before its cached list is cleared. A term's translations filter as the term does.
+  - **The catalog block (CTL-44):**
+    - Its query names are prefixed (`catalog_search`, `catalog_category`, `catalog_filters`, `catalog_order`, `catalog_cursor` and the prices), as the store blocks' are. WordPress reads `search` and `orderby` as its own query vars, and WooCommerce reads `min_price` and `max_price`. Links and the form keep the rest of the address, such as `page_id` or a language.
+    - The tree shows one level with the way back up. Going down keeps the filters; going up drops the attribute values, which belong to the branch. Each attribute shows its 20 values with the most products, plus the chosen ones.
+    - "Sold by" follows `core.catalog.show_sold_by`. Filters that don't fit show the whole catalog with a notice. In the editor the block is a placeholder, since its filters come from the address.
+  - **Tests:** `FacetProjectionTest`, `FacetCountsTest`, `VariationAttributeFilterTest`, `CatalogSearchPortTest` (the conformance trait), `CatalogFullTextSearchTest`, `CatalogFacetIndexQueryTest` (at most 3 queries cold and none warm, with no `wp_postmeta` or `wp_term_relationships`), `CatalogSearchEndpointTest` and `CatalogBlockTest`, plus `/catalog/offers` in `StorefrontEdgeCacheHeaderTest`. InnoDB's full-text index doesn't see uncommitted rows, so the search tests commit their fixtures and delete them afterwards.
+  - **For increment 6:**
+    - The facets' category IDs are originals, while `GET /catalog/categories` lists a translated site's categories by their own IDs with no original. Increment 6 gives the counts in the visitor's language, as the categories are listed (CTL-17); the block already maps them through the index.
+    - Names of attributes and values in the visitor's language (CTL-45).
+    - Saving a product now also writes its facets and search text and queues recounts, so its ceiling (55; 49 queries against 5a's 1% data set) is re-measured with the seeder and the benchmark.
+  - **Verified locally:**
+    - The integration suite (383 tests) passes on MariaDB 11.4 with and without Redis, and on MySQL 8.0 with WordPress 6.6 and WooCommerce 9.2 on freshly started containers.
+    - The unit, architecture, contract and security suites (505 tests), PHPStan, WPCS, Deptrac, ESLint, Stylelint, Vitest (44 tests), the build and Redocly all pass.
+
+- **CTL-48 Multilingual, scale and end to end (increment 6).**
+  - **Names in every language (CTL-45):**
+    - The attribute and value endpoints carry `i18n`. With a multilingual plugin, a response lists each of the site's other languages, empty where there's no name yet; a change sets the languages it names, and an empty name or null removes one. The default language's name stays `name`, and a language that isn't the site's is refused.
+    - A linked attribute takes names in other languages here, since WooCommerce keeps its label in one; everything else about it still changes in WooCommerce (CTL-42). Its values take their terms' translations.
+    - Reads in another language than the default use its names, falling back to the original ones: the schema, whose ETag differs by language, the terms, the catalog block, and each language's search text. The terms search and vendors' typed values (CTL-38) match names in the visitor's language too, so a French "coton" finds Cotton; pages still follow the original names, which the cursor holds.
+    - Renaming a value, in any language, walks its products, so their search text follows (CTL-40).
+    - A product's own `specifications` keep the original names, as its text is edited language by language (CTL-25).
+    - The Attributes screen's rename dialog has the product form's language switcher. A linked attribute gets "Translate", with its name locked.
+  - **Category counts (CTL-47):** the categories facet maps originals to the visitor's categories through one map per language, cached under the index's revision: no query warm, and none in the default language.
+  - **Seeder (§9):**
+    - The step makes §9's attributes through the administrators' commands: mostly selects with four to twelve values, with multi-selects, numbers and yes-or-no ones. Each top-level branch maps its own 40, the first two required.
+    - Vendors' products fill their branch's required attributes and about a fifth of the others. The marketplace's own have none, as publishing doesn't check them (CTL-39).
+    - Facets and search text are built as products are saved. The seeder's final drain waits up to half a minute for delayed events, such as the recounts, so the dump holds the counts and an empty outbox.
+  - **Ceilings (§9, PLAT-10),** fixed on the 1% data set, with what was measured:
+    - `GET /catalog/offers` with 24 items and facets, browsed, filtered or searched: 1 warm (0) and 3 cold (2 or 3);
+    - a category's schema: 0 warm and 2 cold; a page of terms: 0 warm and 1 cold, now that a page with values shows that its attribute exists;
+    - a product's rebuild: 18 (16);
+    - a product save: 70 (65; 43 with Redis), up from 55, and a reconciler batch: 2,300 (2,126), up from 1,100, since each product's rebuild now writes its facets and search text.
+  - **`HundredThousandProductFacetBenchmarkTest`** runs twelve filters, from the whole catalog to words in a branch and the next page, cold and warm. Each stays within the ceilings and reads neither `wp_postmeta` nor `wp_term_relationships`. On the 1% data set the slowest cold p95 is about 19 ms, against PLAT-10's 95. Its table joins the baseline's in the job summary.
+  - **Scale suite:** the catalog scenarios fail a refused request instead of measuring it. The scale process gets 512 MB and rate limits it can't reach, since one process runs every scenario.
+  - **End to end:** `discovery.spec.js` follows §8. The end-to-end site makes the Catalog page.
+  - **Fixed on the way:** the Attributes screen let a category's map be changed before it had loaded, so the stored map replaced the change and saving wrote it back; the map's controls now wait for it. The end-to-end spec found it.
+  - **Tests:** `AttributeTranslationTest`, with WPML and with Polylang; `i18n` cases in `AttributeInputTest`; the 5b part in `CatalogSeedStepTest`; `HundredThousandProductFacetBenchmarkTest`; `discovery.spec.js`; Vitest for the rename dialog's translations and the map's loading.
+  - **Verified locally:**
+    - The integration suite (396 tests) passes on MariaDB 11.4 with and without Redis, and on MySQL 8.0 with WordPress 6.6 and WooCommerce 9.2, each on freshly started containers.
+    - The scale suite, the gate and the facet benchmark (54 tests), passes on a 1% data set with and without Redis.
+    - The end-to-end specs (5) pass on the latest versions and on WordPress 6.6 with WooCommerce 9.2.
+    - The unit, architecture, contract and security suites (506 tests), PHPStan, WPCS, Deptrac, ESLint, Stylelint, Vitest (47 tests), the build and Redocly all pass.
+  - **Before 5b is marked Implemented (§12):** the scale suite on the full data set, PLAT-10's 100,000 products, which runs in CI on pull requests labelled `scale` and weekly; and the end-to-end specs in CI.
+
 ## 11. Open questions
-None. All eight were answered on 2026-11-11 and are recorded as CTL-19 to CTL-26.
+None. 5a's eight were answered on 2026-11-11 and are recorded as CTL-19 to CTL-26; 5b's ten (OQ-9 to OQ-18) were answered on 2026-11-30 and are recorded as CTL-36 to CTL-45.
 
 ## 12. Done when
 - Master v2.12 is merged (CTL-18).
@@ -504,3 +764,9 @@ None. All eight were answered on 2026-11-11 and are recorded as CTL-19 to CTL-26
 - The scale gate has the catalog scenarios, with their ceilings fixed.
 - The end-to-end specs pass in CI, on the latest versions and on WordPress 6.6 with WooCommerce 9.2.
 - No Section 2 guardrail is violated, and this file is marked Implemented for 5a. Phase 3's exit gate waits for 5b.
+- **5b (discovery):**
+  - Master v2.13 is merged (CTL-35).
+  - The 5b half of TEST-3 row 6 passes with and without a persistent cache, with `HundredThousandProductFacetBenchmarkTest` within PLAT-10's ceilings on the full data set.
+  - `openapi/mercatus-v1.yaml` includes 5b's routes, and Redocly passes.
+  - The end-to-end specs pass in CI, and on WordPress 6.6 with WooCommerce 9.2.
+  - No Section 2 guardrail is violated, and this file is marked Implemented for 5b, which completes Phase 3's exit gate (TEST-3 row 6 with the 100,000-product facet ceilings).

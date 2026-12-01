@@ -24,6 +24,8 @@ final class CatalogFields {
 
 	public const NAME_MAX = ProductInput::NAME_MAX;
 
+	public const SPECIFICATIONS_MAX = ProductInput::SPECIFICATIONS_MAX;
+
 	public const DESCRIPTION_MAX = ProductInput::DESCRIPTION_MAX;
 
 	public const SHORT_DESCRIPTION_MAX = ProductInput::SHORT_DESCRIPTION_MAX;

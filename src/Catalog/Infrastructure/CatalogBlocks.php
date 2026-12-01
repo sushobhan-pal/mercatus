@@ -19,7 +19,7 @@ use Mercatus\Core\Store\Infrastructure\StorePage;
 /**
  * `mercatus/store-products` shows the store page's store's purchasable products, newest first or by price,
  * from the projection and the cache, never from WooCommerce (ARCH-9), with a link to the next page.
- * `mercatus/sold-by` is CatalogStorefront's line in a block.
+ * `mercatus/sold-by` is CatalogStorefront's line in a block. `mercatus/catalog` is the Catalog page's (CTL-44).
  */
 final class CatalogBlocks {
 
@@ -40,8 +40,9 @@ final class CatalogBlocks {
 	 * @param StorePage         $page       The store this request shows.
 	 * @param CatalogOffers     $offers     The public catalog.
 	 * @param CatalogStorefront $storefront "Sold by".
+	 * @param CatalogPage       $catalog    The Catalog page's block.
 	 */
-	public function __construct( private StorePage $page, private CatalogOffers $offers, private CatalogStorefront $storefront ) {}
+	public function __construct( private StorePage $page, private CatalogOffers $offers, private CatalogStorefront $storefront, private CatalogPage $catalog ) {}
 
 	/**
 	 * On `init`: the blocks.
@@ -69,6 +70,14 @@ final class CatalogBlocks {
 				'description'     => __( 'Who sells the product, with a link to their store.', 'mercatus' ),
 				'uses_context'    => array( 'postId', 'postType' ),
 				'render_callback' => array( $this->storefront, 'soldByBlock' ),
+			)
+		);
+		register_block_type(
+			'mercatus/catalog',
+			$common + array(
+				'title'           => __( 'Catalog', 'mercatus' ),
+				'description'     => __( 'Every store’s products for sale, with a search, the categories and filters with their counts.', 'mercatus' ),
+				'render_callback' => array( $this->catalog, 'render' ),
 			)
 		);
 	}
@@ -128,7 +137,7 @@ final class CatalogBlocks {
 		} else {
 			$html .= '<ul class="mercatus-store-products__list">';
 			foreach ( $rows as $row ) {
-				$html .= self::item( $row['offer'] );
+				$html .= self::card( $row['offer'], 'mercatus-store-products' );
 			}
 			$html .= '</ul>';
 		}
@@ -149,17 +158,19 @@ final class CatalogBlocks {
 	}
 
 	/**
-	 * One product in the block: its image, name and price, linking to its page.
+	 * One product in a block's list: its image, name and price, linking to its page.
 	 *
 	 * @param array<string, mixed> $offer A public list item.
+	 * @param string               $block The block's class, which prefixes the card's.
+	 * @param string               $extra HTML to end the card with, already escaped, or ''.
 	 */
-	private static function item( array $offer ): string {
+	public static function card( array $offer, string $block, string $extra = '' ): string {
 		$url   = esc_url( (string) $offer['url'] );
-		$image = is_array( $offer['image'] ) ? '<a class="mercatus-store-products__image" href="' . $url . '"><img src="' . esc_url( (string) ( $offer['image']['thumbnail'] ?? '' ) ) . '" alt="' . esc_attr( (string) ( $offer['image']['alt'] ?? '' ) ) . '" loading="lazy"></a>' : '';
+		$image = is_array( $offer['image'] ) ? '<a class="' . esc_attr( $block ) . '__image" href="' . $url . '"><img src="' . esc_url( (string) ( $offer['image']['thumbnail'] ?? '' ) ) . '" alt="' . esc_attr( (string) ( $offer['image']['alt'] ?? '' ) ) . '" loading="lazy"></a>' : '';
 		$min   = (string) ( $offer['min_price'] ?? '' );
 		$max   = (string) ( $offer['max_price'] ?? '' );
 		$price = '' !== $min && '' !== $max && $min !== $max ? wc_format_price_range( $min, $max ) : wc_price( (float) ( $offer['effective_price'] ?? $min ) );
 
-		return '<li class="mercatus-store-products__item">' . $image . '<a class="mercatus-store-products__name" href="' . $url . '">' . esc_html( (string) $offer['name'] ) . '</a> <span class="mercatus-store-products__price">' . wp_kses_post( $price ) . '</span></li>';
+		return '<li class="' . esc_attr( $block ) . '__item">' . $image . '<a class="' . esc_attr( $block ) . '__name" href="' . $url . '">' . esc_html( (string) $offer['name'] ) . '</a> <span class="' . esc_attr( $block ) . '__price">' . wp_kses_post( $price ) . '</span>' . $extra . '</li>';
 	}
 }

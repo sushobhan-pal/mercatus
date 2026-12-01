@@ -43,8 +43,9 @@ final class CatalogRoutes implements RouteProvider {
 	 * @param CatalogDirectory $catalog Products.
 	 * @param MediaDirectory   $media   Vendors' images.
 	 * @param CatalogOffers    $offers  What buyers may see.
+	 * @param AttributeRoutes  $tier2   Tier 2 attributes' routes (CTL-38).
 	 */
-	public function __construct( private CatalogDirectory $catalog, private MediaDirectory $media, private CatalogOffers $offers ) {}
+	public function __construct( private CatalogDirectory $catalog, private MediaDirectory $media, private CatalogOffers $offers, private AttributeRoutes $tier2 ) {}
 
 	public function routes( RouteRegistrar $routes ): void {
 		$full = static fn(): array => self::productSchema();
@@ -99,8 +100,8 @@ final class CatalogRoutes implements RouteProvider {
 		);
 		$routes->add(
 			'/catalog/offers',
-			array( $this->endpoint( 'GET', 'storeOffers', Access::Open, null, 'One store\'s products for sale, newest first or by price', self::storeOffersListing()->args() + self::storeArg(), false, 'offer' ) ),
-			static fn(): array => self::publicItemSchema()
+			array( $this->endpoint( 'GET', 'storeOffers', Access::Open, null, 'Products for sale: one store\'s, or the whole catalog\'s, searched and filtered, with facet counts', self::storeOffersListing()->args() + self::storeArg() + self::catalogArgs(), false, 'offer' ) ),
+			static fn(): array => self::publicItemSchema() + array( 'x-mercatus-page' => array( 'facets' => self::facetsSchema() ) )
 		);
 		$routes->add( '/catalog/products/' . self::ID . '/offers', array( $this->endpoint( 'GET', 'productOffers', Access::Open, null, 'A product\'s offers for sale, with its variations\'' ) ), static fn(): array => self::publicOffersSchema() );
 		$routes->add(
@@ -108,6 +109,7 @@ final class CatalogRoutes implements RouteProvider {
 			array( $this->endpoint( 'GET', 'categories', Access::Open, null, 'One level of the product categories', self::categoryListing()->args() + self::categoryArgs(), false, 'category' ) ),
 			static fn(): array => self::categorySchema()
 		);
+		$this->tier2->routes( $routes );
 	}
 
 	/**
@@ -276,9 +278,19 @@ final class CatalogRoutes implements RouteProvider {
 		return $this->guard(
 			function () use ( $request ): WP_REST_Response {
 				$params = $request->get_params();
-				$list   = self::storeOffersListing()->parse( $params + array( 'order' => 'price' === ( $params['orderby'] ?? 'id' ) ? 'asc' : 'desc' ) );
+				if ( self::storeOnly( $params ) ) {
+					// A store's plain list, as its page shows it (CTL-15).
+					$list = self::storeOffersListing()->parse( $params + array( 'order' => 'price' === ( $params['orderby'] ?? 'id' ) ? 'asc' : 'desc' ) );
 
-				return Page::response( $this->offers->ofStore( (string) $request->get_param( 'store' ), $list ), $list, static fn( array $row ): array => $row['offer'] );
+					return Page::response( $this->offers->ofStore( (string) $request->get_param( 'store' ), $list ), $list, static fn( array $row ): array => $row['offer'] );
+				}
+				$page = $this->offers->catalog( $params );
+				$etag = $page['etag'];
+				unset( $page['etag'] );
+				$response = new WP_REST_Response( $page );
+				$response->header( 'ETag', $etag );
+
+				return $response;
 			}
 		);
 	}
@@ -370,8 +382,11 @@ final class CatalogRoutes implements RouteProvider {
 					'mercatus_media_type_refused'     => array( 415, __( 'Upload a JPEG, PNG, GIF or WebP image.', 'mercatus' ) ),
 					'mercatus_media_quota_exceeded'   => array( 422, __( 'Your media space is full. Delete some images first.', 'mercatus' ) ),
 					'mercatus_store_unknown'          => array( 404, __( 'There is no such store.', 'mercatus' ) ),
+					'mercatus_category_unknown'       => array( 404, __( 'There is no such category.', 'mercatus' ) ),
+					'mercatus_catalog_query_invalid'  => array( 422, __( 'Please check the search and its filters.', 'mercatus' ) ),
 					'mercatus_product_invalid'        => array( 422, __( 'Please check the highlighted field.', 'mercatus' ) ),
 					'mercatus_product_incomplete'     => array( 422, __( 'Add a name and a price before publishing.', 'mercatus' ) ),
+					'mercatus_product_specifications_missing' => array( 422, __( 'Fill in the attributes this product’s categories require.', 'mercatus' ) ),
 					'mercatus_inventory_invalid'      => array( 422, __( 'Please check the stock change.', 'mercatus' ) ),
 					'mercatus_product_sku_taken'      => array( 409, __( 'You already use that SKU on another product.', 'mercatus' ) ),
 					'mercatus_product_not_editable'   => array( 409, __( 'A product in the trash can’t be changed.', 'mercatus' ) ),
@@ -455,8 +470,9 @@ final class CatalogRoutes implements RouteProvider {
 	private static function storeOffersListing(): ListDefinition {
 		return new ListDefinition(
 			array(
-				'id'    => 'int',
-				'price' => 'string',
+				'id'        => 'int',
+				'price'     => 'string',
+				'relevance' => 'string',
 			),
 			array(),
 			24,
@@ -475,8 +491,98 @@ final class CatalogRoutes implements RouteProvider {
 				'type'        => 'string',
 				'minLength'   => 1,
 				'maxLength'   => 191,
-				'required'    => true,
-				'description' => 'The store\'s slug or ID. 5b opens the list to the whole catalog.',
+				'description' => 'One store\'s products, by its slug or ID; without it, the whole catalog\'s, the marketplace\'s own included.',
+			),
+		);
+	}
+
+	/**
+	 * Whether a request is a store's plain list: a store, and none of the catalog's search or filters.
+	 *
+	 * @param array<string, mixed> $params Request parameters.
+	 */
+	private static function storeOnly( array $params ): bool {
+		if ( ! is_string( $params['store'] ?? null ) || '' === trim( $params['store'] ) || 'relevance' === ( $params['orderby'] ?? null ) ) {
+			return false;
+		}
+		foreach ( array( 'search', 'category', 'attributes', 'min_price', 'max_price' ) as $filter ) {
+			if ( isset( $params[ $filter ] ) && '' !== $params[ $filter ] && array() !== $params[ $filter ] ) {
+				return false;
+			}
+		}
+
+		return true;
+	}
+
+	/**
+	 * The catalog's search and filters (CTL-34).
+	 *
+	 * @return array<string, array<string, mixed>>
+	 */
+	private static function catalogArgs(): array {
+		return array(
+			'search'     => array(
+				'type'        => 'string',
+				'maxLength'   => 100,
+				'description' => 'Words to find in names, SKUs, categories and values, ranked by relevance; words shorter than the database\'s index takes match names by prefix.',
+			),
+			'category'   => array(
+				'type'        => 'integer',
+				'minimum'     => 1,
+				'description' => 'A category branch, in any language.',
+			),
+			'attributes' => array(
+				'type'        => 'object',
+				'description' => 'Filters by attribute ID: value IDs, as a list or comma-separated, any of which matches; or a number\'s min and max. Every attribute given must match.',
+			),
+			'min_price'  => array(
+				'type'        => 'string',
+				'description' => 'An exact decimal: products that sell at or above it.',
+			),
+			'max_price'  => array(
+				'type'        => 'string',
+				'description' => 'An exact decimal: products that sell at or below it.',
+			),
+		);
+	}
+
+	/**
+	 * Schema of the facet counts beside the items.
+	 *
+	 * @return array<string, mixed>
+	 */
+	private static function facetsSchema(): array {
+		$count = static fn( string $id ): array => Schema::object(
+			array(
+				$id     => array( 'type' => 'integer' ),
+				'count' => array( 'type' => 'integer' ),
+			)
+		);
+
+		return array(
+			'type'        => 'object',
+			'description' => 'The matches\' counts by category and attribute value, and each number\'s range; absent from a store\'s plain list. Kept per category when the list only browses one, or the whole catalog; counted from the first 1,000 matches otherwise, and then approximate.',
+			'properties'  => array(
+				'approximate' => array( 'type' => 'boolean' ),
+				'categories'  => array(
+					'type'        => 'array',
+					'description' => 'By category in the site\'s default language: every category on the matches\' paths.',
+					'items'       => $count( 'category_id' ),
+				),
+				'attributes'  => array(
+					'type'  => 'array',
+					'items' => Schema::object(
+						array(
+							'attribute_id' => array( 'type' => 'integer' ),
+							'values'       => array(
+								'type'  => 'array',
+								'items' => $count( 'value_id' ),
+							),
+							'min'          => array( 'type' => array( 'string', 'null' ) ),
+							'max'          => array( 'type' => array( 'string', 'null' ) ),
+						)
+					),
+				),
 			),
 		);
 	}
@@ -595,7 +701,7 @@ final class CatalogRoutes implements RouteProvider {
 	 * @return array<string, array<string, mixed>>
 	 */
 	private static function productArgs( bool $creating ): array {
-		$args = array(
+		$args                   = array(
 			'name'              => array(
 				'type'      => 'string',
 				'maxLength' => CatalogFields::NAME_MAX,
@@ -644,6 +750,12 @@ final class CatalogRoutes implements RouteProvider {
 				'items'       => array( 'type' => 'object' ),
 				'description' => 'A variable product\'s variations, the complete list: id (for an existing one), attributes, sku, description, virtual, dimensions, enabled, image_id (one of your images, or 0) and prices.',
 			),
+		);
+		$args['specifications'] = array(
+			'type'                 => 'object',
+			'maxProperties'        => CatalogFields::SPECIFICATIONS_MAX,
+			'additionalProperties' => true,
+			'description'          => 'Tier 2 values by attribute ID, which the schema of the product\'s categories must allow: a value ID or a list of them, a new value\'s name for a select, a number, true or false for yes or no, or null to remove it. A change sets only the attributes it names.',
 		);
 		if ( ! $creating ) {
 			$args['translations'] = array(
@@ -829,6 +941,26 @@ final class CatalogRoutes implements RouteProvider {
 					'required'    => false,
 					'description' => 'With a multilingual plugin: each other language\'s translation (its id once it exists, its own text and its variations\' descriptions).',
 				),
+				'specifications'    => array(
+					'type'        => 'array',
+					'description' => 'Tier 2 values by attribute: each value with its name, or a number (CTL-36).',
+					'items'       => Schema::object(
+						array(
+							'attribute_id' => array( 'type' => 'integer' ),
+							'values'       => array(
+								'type'  => 'array',
+								'items' => Schema::object(
+									array(
+										'id'   => array( 'type' => 'integer' ),
+										'slug' => array( 'type' => 'string' ),
+										'name' => array( 'type' => 'string' ),
+									)
+								),
+							),
+							'number'       => array( 'type' => array( 'string', 'null' ) ),
+						)
+					),
+				),
 				'created_at'        => array( 'type' => 'string' ),
 				'updated_at'        => array( 'type' => 'string' ),
 				'version'           => array( 'type' => 'integer' ),
@@ -1000,6 +1132,10 @@ final class CatalogRoutes implements RouteProvider {
 				'name'         => array( 'type' => 'string' ),
 				'slug'         => array( 'type' => 'string' ),
 				'parent_id'    => array( 'type' => 'integer' ),
+				'depth'        => array(
+					'type'        => 'integer',
+					'description' => 'How many ancestors it has: 0 at the top level.',
+				),
 				'has_children' => array( 'type' => 'boolean' ),
 			)
 		);

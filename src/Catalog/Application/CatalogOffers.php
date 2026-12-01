@@ -35,4 +35,15 @@ interface CatalogOffers {
 	 * @throws DomainError When buyers may not see it (mercatus_product_unknown).
 	 */
 	public function ofProduct( int $woo_id ): array;
+
+	/**
+	 * The whole catalog's purchasable offers, searched and filtered, with facet counts (CTL-34, CTL-41). A
+	 * category may be any of its translations; `attributes` holds value IDs, or a `min` and `max` for a number,
+	 * by attribute ID.
+	 *
+	 * @param array<string, mixed> $filters search, category, attributes, min_price, max_price, store, orderby (id, price or relevance), cursor, per_page.
+	 * @return array{items: list<array<string, mixed>>, per_page: int, next_cursor: string|null, has_more: bool, facets: array<string, mixed>, etag: string}
+	 * @throws DomainError When a filter doesn't fit (mercatus_catalog_query_invalid), or names no category or store.
+	 */
+	public function catalog( array $filters ): array;
 }

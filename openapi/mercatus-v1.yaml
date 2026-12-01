@@ -501,6 +501,1075 @@ paths:
       x-mercatus-access: admin
       x-mercatus-permission: identity.api_clients.manage
       x-mercatus-resource: api_client
+  /attributes:
+    get:
+      operationId: getAttributes
+      summary: 'Tier 2 attributes, by name'
+      tags:
+        - attributes
+      parameters:
+        -
+          name: orderby
+          in: query
+          required: false
+          description: 'Sort column.'
+          schema:
+            type: string
+            enum:
+              - name
+        -
+          name: order
+          in: query
+          required: false
+          description: 'Sort direction.'
+          schema:
+            type: string
+            enum:
+              - asc
+              - desc
+        -
+          name: per_page
+          in: query
+          required: false
+          description: 'Items per page.'
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+        -
+          name: cursor
+          in: query
+          required: false
+          description: 'Where the previous page ended (next_cursor).'
+          schema:
+            type: string
+            maxLength: 512
+        -
+          name: search
+          in: query
+          required: false
+          description: 'Attributes whose name contains this.'
+          schema:
+            type: string
+            maxLength: 100
+      responses:
+        2XX:
+          description: Success.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - items
+                  - per_page
+                  - next_cursor
+                  - has_more
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id:
+                          type: integer
+                        slug:
+                          type: string
+                        name:
+                          type: string
+                        type:
+                          type: string
+                          enum:
+                            - select
+                            - multiselect
+                            - number
+                            - boolean
+                        unit:
+                          type: string
+                        is_filterable:
+                          type: boolean
+                        linked_attribute_id:
+                          type: integer
+                          description: 'The shared variation attribute it mirrors, or 0; a linked one changes in WooCommerce, but its names in other languages change here.'
+                        sort_order:
+                          type: integer
+                        i18n:
+                          type: object
+                          additionalProperties:
+                            type: string
+                          description: "With a multilingual plugin: the name in each of the site's other languages, empty where it has none."
+                      required:
+                        - id
+                        - slug
+                        - name
+                        - type
+                        - unit
+                        - is_filterable
+                        - linked_attribute_id
+                        - sort_order
+                  per_page:
+                    type: integer
+                  next_cursor:
+                    type:
+                      - string
+                      - 'null'
+                  has_more:
+                    type: boolean
+        4XX:
+          $ref: '#/components/responses/Error'
+        5XX:
+          $ref: '#/components/responses/Error'
+      security:
+        -
+          cookieNonce: []
+        -
+          applicationPassword: []
+      x-mercatus-access: admin
+      x-mercatus-permission: attributes.manage
+      x-mercatus-resource: attribute
+    post:
+      operationId: postAttributes
+      summary: 'Create a Tier 2 attribute; a yes-or-no one comes with its two values'
+      tags:
+        - attributes
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name:
+                  type: string
+                  maxLength: 100
+                slug:
+                  type: string
+                  maxLength: 100
+                  description: 'Lower-case letters, digits and hyphens; made from the name when left out.'
+                unit:
+                  type: string
+                  maxLength: 20
+                  description: 'For a number, such as in or kg.'
+                is_filterable:
+                  type: boolean
+                  description: 'Whether buyers filter by it.'
+                sort_order:
+                  type: integer
+                i18n:
+                  type: object
+                  additionalProperties:
+                    type:
+                      - string
+                      - 'null'
+                    maxLength: 100
+                  description: "With a multilingual plugin: the name in some of the site's other languages, by language code. An empty name or null removes one; languages left out keep theirs."
+                type:
+                  type: string
+                  enum:
+                    - select
+                    - multiselect
+                    - number
+                    - boolean
+              required:
+                - name
+                - type
+      responses:
+        2XX:
+          description: Success.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  id:
+                    type: integer
+                  slug:
+                    type: string
+                  name:
+                    type: string
+                  type:
+                    type: string
+                    enum:
+                      - select
+                      - multiselect
+                      - number
+                      - boolean
+                  unit:
+                    type: string
+                  is_filterable:
+                    type: boolean
+                  linked_attribute_id:
+                    type: integer
+                    description: 'The shared variation attribute it mirrors, or 0; a linked one changes in WooCommerce, but its names in other languages change here.'
+                  sort_order:
+                    type: integer
+                  i18n:
+                    type: object
+                    additionalProperties:
+                      type: string
+                    description: "With a multilingual plugin: the name in each of the site's other languages, empty where it has none."
+                required:
+                  - id
+                  - slug
+                  - name
+                  - type
+                  - unit
+                  - is_filterable
+                  - linked_attribute_id
+                  - sort_order
+        4XX:
+          $ref: '#/components/responses/Error'
+        5XX:
+          $ref: '#/components/responses/Error'
+      security:
+        -
+          cookieNonce: []
+        -
+          applicationPassword: []
+      x-mercatus-access: admin
+      x-mercatus-permission: attributes.manage
+      x-mercatus-resource: attribute
+  '/attributes/{id}':
+    delete:
+      operationId: deleteAttributesId
+      summary: "Delete a Tier 2 attribute, its values, its place in maps and products' values of it"
+      tags:
+        - attributes
+      parameters:
+        -
+          name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: ^\d+$
+      responses:
+        2XX:
+          description: Success.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  id:
+                    type: integer
+                  slug:
+                    type: string
+                  name:
+                    type: string
+                  type:
+                    type: string
+                    enum:
+                      - select
+                      - multiselect
+                      - number
+                      - boolean
+                  unit:
+                    type: string
+                  is_filterable:
+                    type: boolean
+                  linked_attribute_id:
+                    type: integer
+                    description: 'The shared variation attribute it mirrors, or 0; a linked one changes in WooCommerce, but its names in other languages change here.'
+                  sort_order:
+                    type: integer
+                  i18n:
+                    type: object
+                    additionalProperties:
+                      type: string
+                    description: "With a multilingual plugin: the name in each of the site's other languages, empty where it has none."
+                required:
+                  - id
+                  - slug
+                  - name
+                  - type
+                  - unit
+                  - is_filterable
+                  - linked_attribute_id
+                  - sort_order
+        4XX:
+          $ref: '#/components/responses/Error'
+        5XX:
+          $ref: '#/components/responses/Error'
+      security:
+        -
+          cookieNonce: []
+        -
+          applicationPassword: []
+      x-mercatus-access: admin
+      x-mercatus-permission: attributes.manage
+      x-mercatus-resource: attribute
+    get:
+      operationId: getAttributesId
+      summary: 'One Tier 2 attribute'
+      tags:
+        - attributes
+      parameters:
+        -
+          name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: ^\d+$
+      responses:
+        2XX:
+          description: Success.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  id:
+                    type: integer
+                  slug:
+                    type: string
+                  name:
+                    type: string
+                  type:
+                    type: string
+                    enum:
+                      - select
+                      - multiselect
+                      - number
+                      - boolean
+                  unit:
+                    type: string
+                  is_filterable:
+                    type: boolean
+                  linked_attribute_id:
+                    type: integer
+                    description: 'The shared variation attribute it mirrors, or 0; a linked one changes in WooCommerce, but its names in other languages change here.'
+                  sort_order:
+                    type: integer
+                  i18n:
+                    type: object
+                    additionalProperties:
+                      type: string
+                    description: "With a multilingual plugin: the name in each of the site's other languages, empty where it has none."
+                required:
+                  - id
+                  - slug
+                  - name
+                  - type
+                  - unit
+                  - is_filterable
+                  - linked_attribute_id
+                  - sort_order
+        4XX:
+          $ref: '#/components/responses/Error'
+        5XX:
+          $ref: '#/components/responses/Error'
+      security:
+        -
+          cookieNonce: []
+        -
+          applicationPassword: []
+      x-mercatus-access: admin
+      x-mercatus-permission: attributes.manage
+      x-mercatus-resource: attribute
+    patch:
+      operationId: patchAttributesId
+      summary: 'Change a Tier 2 attribute; its type never changes'
+      tags:
+        - attributes
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name:
+                  type: string
+                  maxLength: 100
+                slug:
+                  type: string
+                  maxLength: 100
+                  description: 'Lower-case letters, digits and hyphens; made from the name when left out.'
+                unit:
+                  type: string
+                  maxLength: 20
+                  description: 'For a number, such as in or kg.'
+                is_filterable:
+                  type: boolean
+                  description: 'Whether buyers filter by it.'
+                sort_order:
+                  type: integer
+                i18n:
+                  type: object
+                  additionalProperties:
+                    type:
+                      - string
+                      - 'null'
+                    maxLength: 100
+                  description: "With a multilingual plugin: the name in some of the site's other languages, by language code. An empty name or null removes one; languages left out keep theirs."
+      parameters:
+        -
+          name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: ^\d+$
+      responses:
+        2XX:
+          description: Success.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  id:
+                    type: integer
+                  slug:
+                    type: string
+                  name:
+                    type: string
+                  type:
+                    type: string
+                    enum:
+                      - select
+                      - multiselect
+                      - number
+                      - boolean
+                  unit:
+                    type: string
+                  is_filterable:
+                    type: boolean
+                  linked_attribute_id:
+                    type: integer
+                    description: 'The shared variation attribute it mirrors, or 0; a linked one changes in WooCommerce, but its names in other languages change here.'
+                  sort_order:
+                    type: integer
+                  i18n:
+                    type: object
+                    additionalProperties:
+                      type: string
+                    description: "With a multilingual plugin: the name in each of the site's other languages, empty where it has none."
+                required:
+                  - id
+                  - slug
+                  - name
+                  - type
+                  - unit
+                  - is_filterable
+                  - linked_attribute_id
+                  - sort_order
+        4XX:
+          $ref: '#/components/responses/Error'
+        5XX:
+          $ref: '#/components/responses/Error'
+      security:
+        -
+          cookieNonce: []
+        -
+          applicationPassword: []
+      x-mercatus-access: admin
+      x-mercatus-permission: attributes.manage
+      x-mercatus-resource: attribute
+  '/attributes/{id}/values':
+    get:
+      operationId: getAttributesIdValues
+      summary: "An attribute's values by name, with who added each"
+      tags:
+        - attributes
+      parameters:
+        -
+          name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: ^\d+$
+        -
+          name: orderby
+          in: query
+          required: false
+          description: 'Sort column.'
+          schema:
+            type: string
+            enum:
+              - name
+        -
+          name: order
+          in: query
+          required: false
+          description: 'Sort direction.'
+          schema:
+            type: string
+            enum:
+              - asc
+              - desc
+        -
+          name: per_page
+          in: query
+          required: false
+          description: 'Items per page.'
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+        -
+          name: cursor
+          in: query
+          required: false
+          description: 'Where the previous page ended (next_cursor).'
+          schema:
+            type: string
+            maxLength: 512
+        -
+          name: search
+          in: query
+          required: false
+          description: 'Values whose name starts with this.'
+          schema:
+            type: string
+            maxLength: 100
+      responses:
+        2XX:
+          description: Success.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - items
+                  - per_page
+                  - next_cursor
+                  - has_more
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id:
+                          type: integer
+                        attribute_id:
+                          type: integer
+                        slug:
+                          type: string
+                        name:
+                          type: string
+                        sort_order:
+                          type: integer
+                        added_by_vendor_id:
+                          type: integer
+                          description: 'The vendor who added it from a product, or 0.'
+                        i18n:
+                          type: object
+                          additionalProperties:
+                            type: string
+                          description: "With a multilingual plugin: the name in each of the site's other languages, empty where it has none."
+                      required:
+                        - id
+                        - attribute_id
+                        - slug
+                        - name
+                        - sort_order
+                        - added_by_vendor_id
+                  per_page:
+                    type: integer
+                  next_cursor:
+                    type:
+                      - string
+                      - 'null'
+                  has_more:
+                    type: boolean
+        4XX:
+          $ref: '#/components/responses/Error'
+        5XX:
+          $ref: '#/components/responses/Error'
+      security:
+        -
+          cookieNonce: []
+        -
+          applicationPassword: []
+      x-mercatus-access: admin
+      x-mercatus-permission: attributes.manage
+      x-mercatus-resource: attribute_value
+    post:
+      operationId: postAttributesIdValues
+      summary: 'Add a value to a select or multi-select'
+      tags:
+        - attributes
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name:
+                  type: string
+                  maxLength: 100
+                slug:
+                  type: string
+                  maxLength: 100
+                sort_order:
+                  type: integer
+                i18n:
+                  type: object
+                  additionalProperties:
+                    type:
+                      - string
+                      - 'null'
+                    maxLength: 100
+                  description: "With a multilingual plugin: the name in some of the site's other languages, by language code. An empty name or null removes one; languages left out keep theirs."
+              required:
+                - name
+      parameters:
+        -
+          name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: ^\d+$
+      responses:
+        2XX:
+          description: Success.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  id:
+                    type: integer
+                  attribute_id:
+                    type: integer
+                  slug:
+                    type: string
+                  name:
+                    type: string
+                  sort_order:
+                    type: integer
+                  added_by_vendor_id:
+                    type: integer
+                    description: 'The vendor who added it from a product, or 0.'
+                  i18n:
+                    type: object
+                    additionalProperties:
+                      type: string
+                    description: "With a multilingual plugin: the name in each of the site's other languages, empty where it has none."
+                required:
+                  - id
+                  - attribute_id
+                  - slug
+                  - name
+                  - sort_order
+                  - added_by_vendor_id
+        4XX:
+          $ref: '#/components/responses/Error'
+        5XX:
+          $ref: '#/components/responses/Error'
+      security:
+        -
+          cookieNonce: []
+        -
+          applicationPassword: []
+      x-mercatus-access: admin
+      x-mercatus-permission: attributes.manage
+      x-mercatus-resource: attribute_value
+  '/attributes/{id}/values/{value_id}':
+    delete:
+      operationId: deleteAttributesIdValuesValueId
+      summary: "Delete a value, and products' use of it"
+      tags:
+        - attributes
+      parameters:
+        -
+          name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: ^\d+$
+        -
+          name: value_id
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: ^\d+$
+      responses:
+        2XX:
+          description: Success.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  id:
+                    type: integer
+                  attribute_id:
+                    type: integer
+                  slug:
+                    type: string
+                  name:
+                    type: string
+                  sort_order:
+                    type: integer
+                  added_by_vendor_id:
+                    type: integer
+                    description: 'The vendor who added it from a product, or 0.'
+                  i18n:
+                    type: object
+                    additionalProperties:
+                      type: string
+                    description: "With a multilingual plugin: the name in each of the site's other languages, empty where it has none."
+                required:
+                  - id
+                  - attribute_id
+                  - slug
+                  - name
+                  - sort_order
+                  - added_by_vendor_id
+        4XX:
+          $ref: '#/components/responses/Error'
+        5XX:
+          $ref: '#/components/responses/Error'
+      security:
+        -
+          cookieNonce: []
+        -
+          applicationPassword: []
+      x-mercatus-access: admin
+      x-mercatus-permission: attributes.manage
+      x-mercatus-resource: attribute_value
+    get:
+      operationId: getAttributesIdValuesValueId
+      summary: 'One value'
+      tags:
+        - attributes
+      parameters:
+        -
+          name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: ^\d+$
+        -
+          name: value_id
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: ^\d+$
+      responses:
+        2XX:
+          description: Success.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  id:
+                    type: integer
+                  attribute_id:
+                    type: integer
+                  slug:
+                    type: string
+                  name:
+                    type: string
+                  sort_order:
+                    type: integer
+                  added_by_vendor_id:
+                    type: integer
+                    description: 'The vendor who added it from a product, or 0.'
+                  i18n:
+                    type: object
+                    additionalProperties:
+                      type: string
+                    description: "With a multilingual plugin: the name in each of the site's other languages, empty where it has none."
+                required:
+                  - id
+                  - attribute_id
+                  - slug
+                  - name
+                  - sort_order
+                  - added_by_vendor_id
+        4XX:
+          $ref: '#/components/responses/Error'
+        5XX:
+          $ref: '#/components/responses/Error'
+      security:
+        -
+          cookieNonce: []
+        -
+          applicationPassword: []
+      x-mercatus-access: admin
+      x-mercatus-permission: attributes.manage
+      x-mercatus-resource: attribute_value
+    patch:
+      operationId: patchAttributesIdValuesValueId
+      summary: 'Rename or move a value'
+      tags:
+        - attributes
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name:
+                  type: string
+                  maxLength: 100
+                slug:
+                  type: string
+                  maxLength: 100
+                sort_order:
+                  type: integer
+                i18n:
+                  type: object
+                  additionalProperties:
+                    type:
+                      - string
+                      - 'null'
+                    maxLength: 100
+                  description: "With a multilingual plugin: the name in some of the site's other languages, by language code. An empty name or null removes one; languages left out keep theirs."
+      parameters:
+        -
+          name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: ^\d+$
+        -
+          name: value_id
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: ^\d+$
+      responses:
+        2XX:
+          description: Success.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  id:
+                    type: integer
+                  attribute_id:
+                    type: integer
+                  slug:
+                    type: string
+                  name:
+                    type: string
+                  sort_order:
+                    type: integer
+                  added_by_vendor_id:
+                    type: integer
+                    description: 'The vendor who added it from a product, or 0.'
+                  i18n:
+                    type: object
+                    additionalProperties:
+                      type: string
+                    description: "With a multilingual plugin: the name in each of the site's other languages, empty where it has none."
+                required:
+                  - id
+                  - attribute_id
+                  - slug
+                  - name
+                  - sort_order
+                  - added_by_vendor_id
+        4XX:
+          $ref: '#/components/responses/Error'
+        5XX:
+          $ref: '#/components/responses/Error'
+      security:
+        -
+          cookieNonce: []
+        -
+          applicationPassword: []
+      x-mercatus-access: admin
+      x-mercatus-permission: attributes.manage
+      x-mercatus-resource: attribute_value
+  '/attributes/{id}/values/{value_id}/merge':
+    post:
+      operationId: postAttributesIdValuesValueIdMerge
+      summary: 'Merge a value into another of the same attribute'
+      tags:
+        - attributes
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                into:
+                  type: integer
+                  minimum: 1
+                  description: 'Another value of the same attribute.'
+              required:
+                - into
+      parameters:
+        -
+          name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: ^\d+$
+        -
+          name: value_id
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: ^\d+$
+      responses:
+        2XX:
+          description: Success.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  id:
+                    type: integer
+                  attribute_id:
+                    type: integer
+                  slug:
+                    type: string
+                  name:
+                    type: string
+                  sort_order:
+                    type: integer
+                  added_by_vendor_id:
+                    type: integer
+                    description: 'The vendor who added it from a product, or 0.'
+                  i18n:
+                    type: object
+                    additionalProperties:
+                      type: string
+                    description: "With a multilingual plugin: the name in each of the site's other languages, empty where it has none."
+                required:
+                  - id
+                  - attribute_id
+                  - slug
+                  - name
+                  - sort_order
+                  - added_by_vendor_id
+        4XX:
+          $ref: '#/components/responses/Error'
+        5XX:
+          $ref: '#/components/responses/Error'
+      security:
+        -
+          cookieNonce: []
+        -
+          applicationPassword: []
+      x-mercatus-access: admin
+      x-mercatus-permission: attributes.manage
+      x-mercatus-resource: attribute_value
+  '/catalog/attributes/{id}/terms':
+    get:
+      operationId: getCatalogAttributesIdTerms
+      summary: "An attribute's values by name"
+      tags:
+        - catalog
+      parameters:
+        -
+          name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: ^\d+$
+        -
+          name: orderby
+          in: query
+          required: false
+          description: 'Sort column.'
+          schema:
+            type: string
+            enum:
+              - name
+        -
+          name: order
+          in: query
+          required: false
+          description: 'Sort direction.'
+          schema:
+            type: string
+            enum:
+              - asc
+              - desc
+        -
+          name: per_page
+          in: query
+          required: false
+          description: 'Items per page.'
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+        -
+          name: cursor
+          in: query
+          required: false
+          description: 'Where the previous page ended (next_cursor).'
+          schema:
+            type: string
+            maxLength: 512
+        -
+          name: search
+          in: query
+          required: false
+          description: 'Values whose name starts with this.'
+          schema:
+            type: string
+            maxLength: 100
+      responses:
+        2XX:
+          description: Success.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - items
+                  - per_page
+                  - next_cursor
+                  - has_more
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id:
+                          type: integer
+                        slug:
+                          type: string
+                        name:
+                          type: string
+                      required:
+                        - id
+                        - slug
+                        - name
+                  per_page:
+                    type: integer
+                  next_cursor:
+                    type:
+                      - string
+                      - 'null'
+                  has_more:
+                    type: boolean
+        4XX:
+          $ref: '#/components/responses/Error'
+        5XX:
+          $ref: '#/components/responses/Error'
+      security: []
+      x-mercatus-access: public
+      x-mercatus-resource: attribute
   /catalog/categories:
     get:
       operationId: getCatalogCategories
@@ -586,6 +1655,9 @@ paths:
                           type: string
                         parent_id:
                           type: integer
+                        depth:
+                          type: integer
+                          description: 'How many ancestors it has: 0 at the top level.'
                         has_children:
                           type: boolean
                       required:
@@ -593,6 +1665,7 @@ paths:
                         - name
                         - slug
                         - parent_id
+                        - depth
                         - has_children
                   per_page:
                     type: integer
@@ -609,10 +1682,110 @@ paths:
       security: []
       x-mercatus-access: public
       x-mercatus-resource: category
+  '/catalog/categories/{id}/schema':
+    get:
+      operationId: getCatalogCategoriesIdSchema
+      summary: "The attributes a category's branch allows or requires, with each select's first values"
+      tags:
+        - catalog
+      parameters:
+        -
+          name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: ^\d+$
+      responses:
+        2XX:
+          description: Success.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  category_id:
+                    type: integer
+                  attributes:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id:
+                          type: integer
+                        slug:
+                          type: string
+                        name:
+                          type: string
+                        type:
+                          type: string
+                          enum:
+                            - select
+                            - multiselect
+                            - number
+                            - boolean
+                        unit:
+                          type: string
+                        required:
+                          type: boolean
+                          description: 'Whether publishing needs a value.'
+                        is_filterable:
+                          type: boolean
+                        multiple:
+                          type: boolean
+                          description: 'Whether a product may have several of its values.'
+                        open:
+                          type: boolean
+                          description: 'Whether a vendor may add a value by typing its name.'
+                        linked:
+                          type: boolean
+                          description: 'Whether it mirrors a shared variation attribute, so products get its values from their variations.'
+                        values:
+                          type: array
+                          items:
+                            type: object
+                            properties:
+                              id:
+                                type: integer
+                              slug:
+                                type: string
+                              name:
+                                type: string
+                            required:
+                              - id
+                              - slug
+                              - name
+                          description: 'Its first values in order; empty for a number.'
+                        values_complete:
+                          type: boolean
+                          description: 'Whether values lists all of them; otherwise search the rest.'
+                      required:
+                        - id
+                        - slug
+                        - name
+                        - type
+                        - unit
+                        - required
+                        - is_filterable
+                        - multiple
+                        - open
+                        - linked
+                        - values
+                        - values_complete
+                required:
+                  - category_id
+                  - attributes
+        4XX:
+          $ref: '#/components/responses/Error'
+        5XX:
+          $ref: '#/components/responses/Error'
+      security: []
+      x-mercatus-access: public
+      x-mercatus-resource: category
   /catalog/offers:
     get:
       operationId: getCatalogOffers
-      summary: "One store's products for sale, newest first or by price"
+      summary: "Products for sale: one store's, or the whole catalog's, searched and filtered, with facet counts"
       tags:
         - catalog
       parameters:
@@ -626,6 +1799,7 @@ paths:
             enum:
               - id
               - price
+              - relevance
         -
           name: order
           in: query
@@ -656,12 +1830,49 @@ paths:
         -
           name: store
           in: query
-          required: true
-          description: "The store's slug or ID. 5b opens the list to the whole catalog."
+          required: false
+          description: "One store's products, by its slug or ID; without it, the whole catalog's, the marketplace's own included."
           schema:
             type: string
             minLength: 1
             maxLength: 191
+        -
+          name: search
+          in: query
+          required: false
+          description: "Words to find in names, SKUs, categories and values, ranked by relevance; words shorter than the database's index takes match names by prefix."
+          schema:
+            type: string
+            maxLength: 100
+        -
+          name: category
+          in: query
+          required: false
+          description: 'A category branch, in any language.'
+          schema:
+            type: integer
+            minimum: 1
+        -
+          name: attributes
+          in: query
+          required: false
+          description: "Filters by attribute ID: value IDs, as a list or comma-separated, any of which matches; or a number's min and max. Every attribute given must match."
+          schema:
+            type: object
+        -
+          name: min_price
+          in: query
+          required: false
+          description: 'An exact decimal: products that sell at or above it.'
+          schema:
+            type: string
+        -
+          name: max_price
+          in: query
+          required: false
+          description: 'An exact decimal: products that sell at or below it.'
+          schema:
+            type: string
       responses:
         2XX:
           description: Success.
@@ -815,6 +2026,152 @@ paths:
       security: []
       x-mercatus-access: public
       x-mercatus-resource: product
+  '/categories/{id}/attributes':
+    get:
+      operationId: getCategoriesIdAttributes
+      summary: "The attributes a category's own map allows or requires"
+      tags:
+        - categories
+      parameters:
+        -
+          name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: ^\d+$
+      responses:
+        2XX:
+          description: Success.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  category_id:
+                    type: integer
+                    description: "The category in the site's default language, which maps sit on."
+                  attributes:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        attribute_id:
+                          type: integer
+                        name:
+                          type: string
+                        type:
+                          type: string
+                          enum:
+                            - select
+                            - multiselect
+                            - number
+                            - boolean
+                        is_required:
+                          type: boolean
+                        sort_order:
+                          type: integer
+                      required:
+                        - attribute_id
+                        - name
+                        - type
+                        - is_required
+                        - sort_order
+                required:
+                  - category_id
+                  - attributes
+        4XX:
+          $ref: '#/components/responses/Error'
+        5XX:
+          $ref: '#/components/responses/Error'
+      security:
+        -
+          cookieNonce: []
+        -
+          applicationPassword: []
+      x-mercatus-access: admin
+      x-mercatus-permission: attributes.manage
+      x-mercatus-resource: category
+    put:
+      operationId: putCategoriesIdAttributes
+      summary: "Replace a category's own map, with the category's ETag"
+      tags:
+        - categories
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                attributes:
+                  type: array
+                  maxItems: 200
+                  items:
+                    type: object
+                  description: 'Each attribute once: attribute_id, is_required and sort_order. The map applies to the whole branch.'
+              required:
+                - attributes
+      parameters:
+        -
+          name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: ^\d+$
+      responses:
+        2XX:
+          description: Success.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  category_id:
+                    type: integer
+                    description: "The category in the site's default language, which maps sit on."
+                  attributes:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        attribute_id:
+                          type: integer
+                        name:
+                          type: string
+                        type:
+                          type: string
+                          enum:
+                            - select
+                            - multiselect
+                            - number
+                            - boolean
+                        is_required:
+                          type: boolean
+                        sort_order:
+                          type: integer
+                      required:
+                        - attribute_id
+                        - name
+                        - type
+                        - is_required
+                        - sort_order
+                required:
+                  - category_id
+                  - attributes
+        4XX:
+          $ref: '#/components/responses/Error'
+        5XX:
+          $ref: '#/components/responses/Error'
+      security:
+        -
+          cookieNonce: []
+        -
+          applicationPassword: []
+      x-mercatus-access: admin
+      x-mercatus-permission: attributes.manage
+      x-mercatus-resource: category
   /features:
     get:
       operationId: getFeatures
@@ -1664,6 +3021,37 @@ paths:
                   translations:
                     type: object
                     description: "With a multilingual plugin: each other language's translation (its id once it exists, its own text and its variations' descriptions)."
+                  specifications:
+                    type: array
+                    description: 'Tier 2 values by attribute: each value with its name, or a number (CTL-36).'
+                    items:
+                      type: object
+                      properties:
+                        attribute_id:
+                          type: integer
+                        values:
+                          type: array
+                          items:
+                            type: object
+                            properties:
+                              id:
+                                type: integer
+                              slug:
+                                type: string
+                              name:
+                                type: string
+                            required:
+                              - id
+                              - slug
+                              - name
+                        number:
+                          type:
+                            - string
+                            - 'null'
+                      required:
+                        - attribute_id
+                        - values
+                        - number
                   created_at:
                     type: string
                   updated_at:
@@ -1699,6 +3087,7 @@ paths:
                   - sale_ends_at
                   - effective_price
                   - url
+                  - specifications
                   - created_at
                   - updated_at
                   - version
@@ -1944,6 +3333,37 @@ paths:
                         translations:
                           description: 'From a create only.'
                           type: object
+                        specifications:
+                          description: 'From a create only.'
+                          type: array
+                          items:
+                            type: object
+                            properties:
+                              attribute_id:
+                                type: integer
+                              values:
+                                type: array
+                                items:
+                                  type: object
+                                  properties:
+                                    id:
+                                      type: integer
+                                    slug:
+                                      type: string
+                                    name:
+                                      type: string
+                                  required:
+                                    - id
+                                    - slug
+                                    - name
+                              number:
+                                type:
+                                  - string
+                                  - 'null'
+                            required:
+                              - attribute_id
+                              - values
+                              - number
                         created_at:
                           description: 'From a create only.'
                           type: string
@@ -2036,6 +3456,11 @@ paths:
                   items:
                     type: object
                   description: "A variable product's variations, the complete list: id (for an existing one), attributes, sku, description, virtual, dimensions, enabled, image_id (one of your images, or 0) and prices."
+                specifications:
+                  type: object
+                  maxProperties: 200
+                  additionalProperties: true
+                  description: "Tier 2 values by attribute ID, which the schema of the product's categories must allow: a value ID or a list of them, a new value's name for a select, a number, true or false for yes or no, or null to remove it. A change sets only the attributes it names."
                 weight:
                   type: string
                   description: "A decimal, or ''."
@@ -2225,6 +3650,37 @@ paths:
                   translations:
                     description: 'From a create only.'
                     type: object
+                  specifications:
+                    description: 'From a create only.'
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        attribute_id:
+                          type: integer
+                        values:
+                          type: array
+                          items:
+                            type: object
+                            properties:
+                              id:
+                                type: integer
+                              slug:
+                                type: string
+                              name:
+                                type: string
+                            required:
+                              - id
+                              - slug
+                              - name
+                        number:
+                          type:
+                            - string
+                            - 'null'
+                      required:
+                        - attribute_id
+                        - values
+                        - number
                   created_at:
                     description: 'From a create only.'
                     type: string
@@ -2390,6 +3846,37 @@ paths:
                   translations:
                     type: object
                     description: "With a multilingual plugin: each other language's translation (its id once it exists, its own text and its variations' descriptions)."
+                  specifications:
+                    type: array
+                    description: 'Tier 2 values by attribute: each value with its name, or a number (CTL-36).'
+                    items:
+                      type: object
+                      properties:
+                        attribute_id:
+                          type: integer
+                        values:
+                          type: array
+                          items:
+                            type: object
+                            properties:
+                              id:
+                                type: integer
+                              slug:
+                                type: string
+                              name:
+                                type: string
+                            required:
+                              - id
+                              - slug
+                              - name
+                        number:
+                          type:
+                            - string
+                            - 'null'
+                      required:
+                        - attribute_id
+                        - values
+                        - number
                   created_at:
                     type: string
                   updated_at:
@@ -2425,6 +3912,7 @@ paths:
                   - sale_ends_at
                   - effective_price
                   - url
+                  - specifications
                   - created_at
                   - updated_at
                   - version
@@ -2576,6 +4064,37 @@ paths:
                   translations:
                     type: object
                     description: "With a multilingual plugin: each other language's translation (its id once it exists, its own text and its variations' descriptions)."
+                  specifications:
+                    type: array
+                    description: 'Tier 2 values by attribute: each value with its name, or a number (CTL-36).'
+                    items:
+                      type: object
+                      properties:
+                        attribute_id:
+                          type: integer
+                        values:
+                          type: array
+                          items:
+                            type: object
+                            properties:
+                              id:
+                                type: integer
+                              slug:
+                                type: string
+                              name:
+                                type: string
+                            required:
+                              - id
+                              - slug
+                              - name
+                        number:
+                          type:
+                            - string
+                            - 'null'
+                      required:
+                        - attribute_id
+                        - values
+                        - number
                   created_at:
                     type: string
                   updated_at:
@@ -2611,6 +4130,7 @@ paths:
                   - sale_ends_at
                   - effective_price
                   - url
+                  - specifications
                   - created_at
                   - updated_at
                   - version
@@ -2682,6 +4202,11 @@ paths:
                   items:
                     type: object
                   description: "A variable product's variations, the complete list: id (for an existing one), attributes, sku, description, virtual, dimensions, enabled, image_id (one of your images, or 0) and prices."
+                specifications:
+                  type: object
+                  maxProperties: 200
+                  additionalProperties: true
+                  description: "Tier 2 values by attribute ID, which the schema of the product's categories must allow: a value ID or a list of them, a new value's name for a select, a number, true or false for yes or no, or null to remove it. A change sets only the attributes it names."
                 translations:
                   type: object
                   description: "With a multilingual plugin: translations by the site's other languages, each with name, short_description, description, slug and variations (id and description). A new one is created and linked."
@@ -2841,6 +4366,37 @@ paths:
                   translations:
                     type: object
                     description: "With a multilingual plugin: each other language's translation (its id once it exists, its own text and its variations' descriptions)."
+                  specifications:
+                    type: array
+                    description: 'Tier 2 values by attribute: each value with its name, or a number (CTL-36).'
+                    items:
+                      type: object
+                      properties:
+                        attribute_id:
+                          type: integer
+                        values:
+                          type: array
+                          items:
+                            type: object
+                            properties:
+                              id:
+                                type: integer
+                              slug:
+                                type: string
+                              name:
+                                type: string
+                            required:
+                              - id
+                              - slug
+                              - name
+                        number:
+                          type:
+                            - string
+                            - 'null'
+                      required:
+                        - attribute_id
+                        - values
+                        - number
                   created_at:
                     type: string
                   updated_at:
@@ -2876,6 +4432,7 @@ paths:
                   - sale_ends_at
                   - effective_price
                   - url
+                  - specifications
                   - created_at
                   - updated_at
                   - version
@@ -3028,6 +4585,37 @@ paths:
                   translations:
                     type: object
                     description: "With a multilingual plugin: each other language's translation (its id once it exists, its own text and its variations' descriptions)."
+                  specifications:
+                    type: array
+                    description: 'Tier 2 values by attribute: each value with its name, or a number (CTL-36).'
+                    items:
+                      type: object
+                      properties:
+                        attribute_id:
+                          type: integer
+                        values:
+                          type: array
+                          items:
+                            type: object
+                            properties:
+                              id:
+                                type: integer
+                              slug:
+                                type: string
+                              name:
+                                type: string
+                            required:
+                              - id
+                              - slug
+                              - name
+                        number:
+                          type:
+                            - string
+                            - 'null'
+                      required:
+                        - attribute_id
+                        - values
+                        - number
                   created_at:
                     type: string
                   updated_at:
@@ -3063,6 +4651,7 @@ paths:
                   - sale_ends_at
                   - effective_price
                   - url
+                  - specifications
                   - created_at
                   - updated_at
                   - version
@@ -3215,6 +4804,37 @@ paths:
                   translations:
                     type: object
                     description: "With a multilingual plugin: each other language's translation (its id once it exists, its own text and its variations' descriptions)."
+                  specifications:
+                    type: array
+                    description: 'Tier 2 values by attribute: each value with its name, or a number (CTL-36).'
+                    items:
+                      type: object
+                      properties:
+                        attribute_id:
+                          type: integer
+                        values:
+                          type: array
+                          items:
+                            type: object
+                            properties:
+                              id:
+                                type: integer
+                              slug:
+                                type: string
+                              name:
+                                type: string
+                            required:
+                              - id
+                              - slug
+                              - name
+                        number:
+                          type:
+                            - string
+                            - 'null'
+                      required:
+                        - attribute_id
+                        - values
+                        - number
                   created_at:
                     type: string
                   updated_at:
@@ -3250,6 +4870,7 @@ paths:
                   - sale_ends_at
                   - effective_price
                   - url
+                  - specifications
                   - created_at
                   - updated_at
                   - version
@@ -3976,6 +5597,37 @@ paths:
                   translations:
                     type: object
                     description: "With a multilingual plugin: each other language's translation (its id once it exists, its own text and its variations' descriptions)."
+                  specifications:
+                    type: array
+                    description: 'Tier 2 values by attribute: each value with its name, or a number (CTL-36).'
+                    items:
+                      type: object
+                      properties:
+                        attribute_id:
+                          type: integer
+                        values:
+                          type: array
+                          items:
+                            type: object
+                            properties:
+                              id:
+                                type: integer
+                              slug:
+                                type: string
+                              name:
+                                type: string
+                            required:
+                              - id
+                              - slug
+                              - name
+                        number:
+                          type:
+                            - string
+                            - 'null'
+                      required:
+                        - attribute_id
+                        - values
+                        - number
                   created_at:
                     type: string
                   updated_at:
@@ -4011,6 +5663,7 @@ paths:
                   - sale_ends_at
                   - effective_price
                   - url
+                  - specifications
                   - created_at
                   - updated_at
                   - version
@@ -4164,6 +5817,37 @@ paths:
                   translations:
                     type: object
                     description: "With a multilingual plugin: each other language's translation (its id once it exists, its own text and its variations' descriptions)."
+                  specifications:
+                    type: array
+                    description: 'Tier 2 values by attribute: each value with its name, or a number (CTL-36).'
+                    items:
+                      type: object
+                      properties:
+                        attribute_id:
+                          type: integer
+                        values:
+                          type: array
+                          items:
+                            type: object
+                            properties:
+                              id:
+                                type: integer
+                              slug:
+                                type: string
+                              name:
+                                type: string
+                            required:
+                              - id
+                              - slug
+                              - name
+                        number:
+                          type:
+                            - string
+                            - 'null'
+                      required:
+                        - attribute_id
+                        - values
+                        - number
                   created_at:
                     type: string
                   updated_at:
@@ -4199,6 +5883,7 @@ paths:
                   - sale_ends_at
                   - effective_price
                   - url
+                  - specifications
                   - created_at
                   - updated_at
                   - version
@@ -4366,6 +6051,37 @@ paths:
                   translations:
                     type: object
                     description: "With a multilingual plugin: each other language's translation (its id once it exists, its own text and its variations' descriptions)."
+                  specifications:
+                    type: array
+                    description: 'Tier 2 values by attribute: each value with its name, or a number (CTL-36).'
+                    items:
+                      type: object
+                      properties:
+                        attribute_id:
+                          type: integer
+                        values:
+                          type: array
+                          items:
+                            type: object
+                            properties:
+                              id:
+                                type: integer
+                              slug:
+                                type: string
+                              name:
+                                type: string
+                            required:
+                              - id
+                              - slug
+                              - name
+                        number:
+                          type:
+                            - string
+                            - 'null'
+                      required:
+                        - attribute_id
+                        - values
+                        - number
                   created_at:
                     type: string
                   updated_at:
@@ -4401,6 +6117,7 @@ paths:
                   - sale_ends_at
                   - effective_price
                   - url
+                  - specifications
                   - created_at
                   - updated_at
                   - version
@@ -4568,6 +6285,37 @@ paths:
                   translations:
                     type: object
                     description: "With a multilingual plugin: each other language's translation (its id once it exists, its own text and its variations' descriptions)."
+                  specifications:
+                    type: array
+                    description: 'Tier 2 values by attribute: each value with its name, or a number (CTL-36).'
+                    items:
+                      type: object
+                      properties:
+                        attribute_id:
+                          type: integer
+                        values:
+                          type: array
+                          items:
+                            type: object
+                            properties:
+                              id:
+                                type: integer
+                              slug:
+                                type: string
+                              name:
+                                type: string
+                            required:
+                              - id
+                              - slug
+                              - name
+                        number:
+                          type:
+                            - string
+                            - 'null'
+                      required:
+                        - attribute_id
+                        - values
+                        - number
                   created_at:
                     type: string
                   updated_at:
@@ -4603,6 +6351,7 @@ paths:
                   - sale_ends_at
                   - effective_price
                   - url
+                  - specifications
                   - created_at
                   - updated_at
                   - version
