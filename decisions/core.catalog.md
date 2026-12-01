@@ -724,6 +724,36 @@ Routes follow API-1 through the route pipeline (IDN-21). A product's `{id}` is i
     - The integration suite (383 tests) passes on MariaDB 11.4 with and without Redis, and on MySQL 8.0 with WordPress 6.6 and WooCommerce 9.2 on freshly started containers.
     - The unit, architecture, contract and security suites (505 tests), PHPStan, WPCS, Deptrac, ESLint, Stylelint, Vitest (44 tests), the build and Redocly all pass.
 
+- **CTL-48 Multilingual, scale and end to end (increment 6).**
+  - **Names in every language (CTL-45):**
+    - The attribute and value endpoints carry `i18n`. With a multilingual plugin, a response lists each of the site's other languages, empty where there's no name yet; a change sets the languages it names, and an empty name or null removes one. The default language's name stays `name`, and a language that isn't the site's is refused.
+    - A linked attribute takes names in other languages here, since WooCommerce keeps its label in one; everything else about it still changes in WooCommerce (CTL-42). Its values take their terms' translations.
+    - Reads in another language than the default use its names, falling back to the original ones: the schema, whose ETag differs by language, the terms, the catalog block, and each language's search text. The terms search and vendors' typed values (CTL-38) match names in the visitor's language too, so a French "coton" finds Cotton; pages still follow the original names, which the cursor holds.
+    - Renaming a value, in any language, walks its products, so their search text follows (CTL-40).
+    - A product's own `specifications` keep the original names, as its text is edited language by language (CTL-25).
+    - The Attributes screen's rename dialog has the product form's language switcher. A linked attribute gets "Translate", with its name locked.
+  - **Category counts (CTL-47):** the categories facet maps originals to the visitor's categories through one map per language, cached under the index's revision: no query warm, and none in the default language.
+  - **Seeder (§9):**
+    - The step makes §9's attributes through the administrators' commands: mostly selects with four to twelve values, with multi-selects, numbers and yes-or-no ones. Each top-level branch maps its own 40, the first two required.
+    - Vendors' products fill their branch's required attributes and about a fifth of the others. The marketplace's own have none, as publishing doesn't check them (CTL-39).
+    - Facets and search text are built as products are saved. The seeder's final drain waits up to half a minute for delayed events, such as the recounts, so the dump holds the counts and an empty outbox.
+  - **Ceilings (§9, PLAT-10),** fixed on the 1% data set, with what was measured:
+    - `GET /catalog/offers` with 24 items and facets, browsed, filtered or searched: 1 warm (0) and 3 cold (2 or 3);
+    - a category's schema: 0 warm and 2 cold; a page of terms: 0 warm and 1 cold, now that a page with values shows that its attribute exists;
+    - a product's rebuild: 18 (16);
+    - a product save: 70 (65; 43 with Redis), up from 55, and a reconciler batch: 2,300 (2,126), up from 1,100, since each product's rebuild now writes its facets and search text.
+  - **`HundredThousandProductFacetBenchmarkTest`** runs twelve filters, from the whole catalog to words in a branch and the next page, cold and warm. Each stays within the ceilings and reads neither `wp_postmeta` nor `wp_term_relationships`. On the 1% data set the slowest cold p95 is about 19 ms, against PLAT-10's 95. Its table joins the baseline's in the job summary.
+  - **Scale suite:** the catalog scenarios fail a refused request instead of measuring it. The scale process gets 512 MB and rate limits it can't reach, since one process runs every scenario.
+  - **End to end:** `discovery.spec.js` follows §8. The end-to-end site makes the Catalog page.
+  - **Fixed on the way:** the Attributes screen let a category's map be changed before it had loaded, so the stored map replaced the change and saving wrote it back; the map's controls now wait for it. The end-to-end spec found it.
+  - **Tests:** `AttributeTranslationTest`, with WPML and with Polylang; `i18n` cases in `AttributeInputTest`; the 5b part in `CatalogSeedStepTest`; `HundredThousandProductFacetBenchmarkTest`; `discovery.spec.js`; Vitest for the rename dialog's translations and the map's loading.
+  - **Verified locally:**
+    - The integration suite (396 tests) passes on MariaDB 11.4 with and without Redis, and on MySQL 8.0 with WordPress 6.6 and WooCommerce 9.2, each on freshly started containers.
+    - The scale suite, the gate and the facet benchmark (54 tests), passes on a 1% data set with and without Redis.
+    - The end-to-end specs (5) pass on the latest versions and on WordPress 6.6 with WooCommerce 9.2.
+    - The unit, architecture, contract and security suites (506 tests), PHPStan, WPCS, Deptrac, ESLint, Stylelint, Vitest (47 tests), the build and Redocly all pass.
+  - **Before 5b is marked Implemented (§12):** the scale suite on the full data set, PLAT-10's 100,000 products, which runs in CI on pull requests labelled `scale` and weekly; and the end-to-end specs in CI.
+
 ## 11. Open questions
 None. 5a's eight were answered on 2026-11-11 and are recorded as CTL-19 to CTL-26; 5b's ten (OQ-9 to OQ-18) were answered on 2026-11-30 and are recorded as CTL-36 to CTL-45.
 
