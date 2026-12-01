@@ -102,6 +102,29 @@ final class StorePageTest extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'No store matches your search.', $none );
 	}
 
+	public function testTheNextPageOfStoresKeepsTheSearchAsTyped(): void {
+		for ( $i = 1; $i <= 25; $i++ ) {
+			$this->vendorWithStore( sprintf( 'Maps & Charts %02d', $i ) );
+			$this->openMyStore();
+		}
+		wp_set_current_user( 0 );
+		$this->go_to( home_url( '/stores/?store_search=' . rawurlencode( 'Maps & Charts' ) ) );
+
+		$first = do_blocks( '<!-- wp:mercatus/stores /-->' );
+
+		$this->assertSame( 1, preg_match( '/<p class="mercatus-stores__more"><a href="([^"]+)">/', $first, $more ) );
+		$link = html_entity_decode( $more[1] ?? '' );
+		parse_str( (string) wp_parse_url( $link, PHP_URL_QUERY ), $query );
+		$this->assertSame( 'Maps & Charts', $query['store_search'] ?? null, 'An ampersand in the search stays part of it.' );
+
+		$this->go_to( home_url( $link ) );
+		$second = do_blocks( '<!-- wp:mercatus/stores /-->' );
+
+		$this->assertStringContainsString( 'Maps &amp; Charts 25</a>', $second );
+		$this->assertStringNotContainsString( 'Maps &amp; Charts 24</a>', $second );
+		$this->assertStringNotContainsString( 'More stores', $second );
+	}
+
 	public function testTheStoreListPageIsCreatedOnce(): void {
 		wp_set_current_user( $this->userAs( 'administrator' ) );
 		$page = self::kernel()->container()->get( StorePage::class );
