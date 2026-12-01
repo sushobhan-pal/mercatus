@@ -255,6 +255,33 @@ final class CategoryIndex {
 	}
 
 	/**
+	 * Original categories as the visitor's language has them: each one's translation, or itself where it has
+	 * none (CTL-47). A language's whole map is cached under the index's revision, so this costs no query once
+	 * warm, and none at all in the site's default language.
+	 *
+	 * @param list<int> $originals Original categories.
+	 * @return array<int, int> Category in the visitor's language, by original.
+	 */
+	public function forVisitor( array $originals ): array {
+		$language = $this->languages->currentLanguage();
+		$map      = array();
+		if ( array() !== $originals && '' !== $language && $language !== $this->languages->defaultLanguage() ) {
+			$map = $this->cache->remember(
+				self::GROUP,
+				'translations:' . $language . ':r' . $this->cache->revision( self::SCOPE ),
+				self::TTL,
+				fn(): array => $this->categories->translationsIn( $language )
+			);
+		}
+		$visitor = array();
+		foreach ( $originals as $original ) {
+			$visitor[ $original ] = $map[ $original ] ?? $original;
+		}
+
+		return $visitor;
+	}
+
+	/**
 	 * A category's row, or null when it's no category. Cached under the index's revision, as `originalOf()` is.
 	 *
 	 * @param int $category_id Category, in any language.

@@ -84,6 +84,47 @@ final class AttributeInputTest extends TestCase {
 		$this->assertRefused( 'attributes', static fn() => AttributeInput::map( 'all' ) );
 	}
 
+	public function testNamesInOtherLanguagesAreTheSitesOnesAndAnEmptyOneRemovesIt(): void {
+		$languages = array( 'de', 'fr' );
+		$this->assertSame(
+			array(
+				'fr' => 'Coton',
+				'de' => '',
+			),
+			AttributeInput::names(
+				array(
+					'fr' => ' Coton ',
+					'de' => null,
+				),
+				$languages
+			)
+		);
+		$this->assertSame( array(), AttributeInput::names( array(), $languages ), 'An empty object changes nothing.' );
+		$this->assertRefused( 'i18n', static fn() => AttributeInput::names( array( 'es' => 'Algodón' ), $languages ) );
+		$this->assertRefused( 'i18n', static fn() => AttributeInput::names( array( 'Coton' ), $languages ) );
+		$this->assertRefused( 'i18n', static fn() => AttributeInput::names( array( 'fr' => str_repeat( 'x', AttributeInput::NAME_MAX + 1 ) ), $languages ) );
+		$this->assertRefused( 'i18n', static fn() => AttributeInput::names( 'Coton', $languages ) );
+
+		$this->assertSame(
+			array(
+				'de' => 'Baumwolle',
+				'fr' => 'Coton bio',
+			),
+			AttributeInput::withNames(
+				array(
+					'fr' => 'Coton',
+					'it' => 'Cotone',
+				),
+				array(
+					'fr' => 'Coton bio',
+					'it' => '',
+					'de' => 'Baumwolle',
+				)
+			),
+			'Changes replace, empties remove, and the rest stays, by language.'
+		);
+	}
+
 	/**
 	 * Asserts work is refused for a field.
 	 *

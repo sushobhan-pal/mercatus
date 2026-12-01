@@ -24,7 +24,8 @@ use wpdb;
 
 /**
  * Each shared variation attribute, a `pa_*` taxonomy, gets a linked multi-select in `attributes`, whose values
- * mirror its terms in the site's default language, since facets reference Tier 2 values (DATA-2). They follow
+ * mirror its terms in the site's default language, with their translations' names as theirs in the other
+ * languages (CTL-45), since facets reference Tier 2 values (DATA-2). They follow
  * WooCommerce's attribute and term changes, the terms vendors add included (CTL-21); a value whose term is gone
  * goes, and its products are walked (CTL-36). The attribute stays Tier 2: it's never a taxonomy of Mercatus's.
  */
@@ -156,6 +157,7 @@ final class VariationFilters {
 	private function syncValues( int $attribute_id, string $taxonomy ): void {
 		$terms   = $this->terms( $taxonomy );
 		$default = $this->languages->defaultLanguage();
+		$others  = array_values( array_filter( $this->languages->languages(), static fn( string $language ): bool => $language !== $default ) );
 		$values  = array();
 		foreach ( $this->attributes->valuesOf( $attribute_id ) as $value ) {
 			$values[ $value->termId ] = $value;
@@ -166,14 +168,24 @@ final class VariationFilters {
 				// A translation filters as its original does.
 				continue;
 			}
+			$names = array();
+			foreach ( $others as $language ) {
+				$translation = $this->languages->translatedTerm( $term_id, $taxonomy, $language );
+				if ( $translation !== $term_id && isset( $terms[ $translation ] ) ) {
+					$names[ $language ] = $terms[ $translation ]['name'];
+				}
+			}
+			ksort( $names );
 			$value = $values[ $term_id ] ?? null;
 			unset( $values[ $term_id ] );
 			if ( null === $value ) {
-				$this->attributes->insertValue( $attribute_id, $this->valueSlug( $attribute_id, $term['slug'] ), $term['name'], 0, $term['order'], $now, $term_id );
+				$this->attributes->insertValue( $attribute_id, $this->valueSlug( $attribute_id, $term['slug'] ), $term['name'], 0, $term['order'], $now, $term_id, $names );
 				continue;
 			}
-			if ( $value->name !== $term['name'] ) {
-				$this->attributes->updateValue( new AttributeValue( $value->id, $value->attributeId, $value->slug, $term['name'], $value->i18n, $value->termId, $value->createdBy, $value->sortOrder, $value->version ), $value->version, $now );
+			if ( $value->name !== $term['name'] || $value->i18n !== $names ) {
+				$this->attributes->updateValue( new AttributeValue( $value->id, $value->attributeId, $value->slug, $term['name'], $names, $value->termId, $value->createdBy, $value->sortOrder, $value->version ), $value->version, $now );
+				// Its products' search text holds its names (CTL-40).
+				$this->walk->queue( $attribute_id, $value->id );
 			}
 		}
 		foreach ( $values as $gone ) {

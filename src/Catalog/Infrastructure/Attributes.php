@@ -22,6 +22,7 @@ use Mercatus\Core\Catalog\Domain\CategorySchema;
 use Mercatus\Core\Catalog\Domain\NumberAttributeType;
 use Mercatus\Core\Contracts\Cache\CachePort;
 use Mercatus\Core\Contracts\Identity\CurrentActor;
+use Mercatus\Core\Infrastructure\I18n\Multilingual;
 use Mercatus\Core\Shared\Audit\AuditLog;
 use Mercatus\Core\Shared\Clock\Clock;
 use Mercatus\Core\Shared\Errors\DomainError;
@@ -67,6 +68,7 @@ final class Attributes implements AttributeDirectory {
 	 * @param Clock                   $clock          Clock.
 	 * @param CachePort               $cache          Cache.
 	 * @param FacetWalk               $walk           Products a change touched (CTL-36).
+	 * @param Multilingual            $languages      The multilingual plugin, if any, for names (CTL-45).
 	 */
 	public function __construct(
 		private AttributeRepository $attributes,
@@ -80,17 +82,20 @@ final class Attributes implements AttributeDirectory {
 		private Clock $clock,
 		private CachePort $cache,
 		private FacetWalk $walk,
+		private Multilingual $languages,
 	) {}
 
 	public function attributes( string $search, ListRequest $request ): array {
 		$this->allow();
+
+		$languages = $this->otherLanguages();
 
 		return array_map(
 			static fn( Attribute $attribute ): array => array(
 				'id'        => $attribute->id,
 				'version'   => $attribute->version,
 				'name'      => $attribute->name,
-				'attribute' => AttributeSerializer::attribute( $attribute ),
+				'attribute' => AttributeSerializer::attribute( $attribute, $languages ),
 			),
 			$this->attributes->page( $search, $request )
 		);
@@ -99,16 +104,17 @@ final class Attributes implements AttributeDirectory {
 	public function attribute( int $id ): array {
 		$this->allow();
 
-		return self::attributeResult( $this->find( $id ) );
+		return $this->attributeResult( $this->find( $id ) );
 	}
 
 	public function createAttribute( array $input ): array {
 		$this->allow();
 		$valid = AttributeInput::attribute( $input, true );
+		$names = $this->names( $input, array() );
 		$type  = AttributeTypes::of( $valid['type'] ?? '' ) ?? throw self::invalid( 'type' );
 		$slug  = $this->attributeSlug( $valid['slug'] ?? null, $valid['name'] ?? '', 0 );
 		$id    = (int) $this->transactions->run(
-			function () use ( $valid, $type, $slug ): int {
+			function () use ( $valid, $names, $type, $slug ): int {
 				$now = $this->clock->now();
 				$id  = $this->attributes->insert(
 					array(
@@ -118,6 +124,7 @@ final class Attributes implements AttributeDirectory {
 						'unit'          => self::unitFor( $type->name(), $valid['unit'] ?? '' ),
 						'is_filterable' => $valid['is_filterable'] ?? true,
 						'sort_order'    => $valid['sort_order'] ?? 0,
+						'i18n'          => $names,
 					),
 					$now
 				);
@@ -132,22 +139,26 @@ final class Attributes implements AttributeDirectory {
 		);
 		$this->changed();
 
-		return self::attributeResult( $this->find( $id ) );
+		return $this->attributeResult( $this->find( $id ) );
 	}
 
 	public function updateAttribute( int $id, array $changes, int $expected ): array {
 		$this->allow();
 		$attribute = $this->find( $id );
-		$this->assertOwn( $attribute );
+		if ( array() !== array_diff( array_keys( $changes ), array( 'i18n' ) ) ) {
+			// A linked attribute follows WooCommerce, but WooCommerce keeps its label in one language (CTL-45).
+			$this->assertOwn( $attribute );
+		}
 		if ( $attribute->version !== $expected ) {
 			throw DomainError::of( 'mercatus_version_conflict' );
 		}
 		$valid   = AttributeInput::attribute( $changes, false );
+		$names   = $this->names( $changes, $attribute->i18n );
 		$changed = new Attribute(
 			$attribute->id,
 			isset( $valid['slug'] ) ? $this->attributeSlug( $valid['slug'], '', $attribute->id ) : $attribute->slug,
 			$valid['name'] ?? $attribute->name,
-			$attribute->i18n,
+			$names,
 			$attribute->type,
 			isset( $valid['unit'] ) ? self::unitFor( $attribute->type, $valid['unit'] ) : $attribute->unit,
 			$valid['is_filterable'] ?? $attribute->filterable,
@@ -155,7 +166,7 @@ final class Attributes implements AttributeDirectory {
 			$valid['sort_order'] ?? $attribute->sortOrder,
 			$attribute->version
 		);
-		$fields  = array_keys( $valid );
+		$fields  = array_values( array_unique( array_merge( array_keys( $valid ), $names === $attribute->i18n ? array() : array( 'i18n' ) ) ) );
 		$this->transactions->run(
 			function () use ( $changed, $expected, $fields ): void {
 				if ( ! $this->attributes->update( $changed, $expected, $this->clock->now() ) ) {
@@ -176,7 +187,7 @@ final class Attributes implements AttributeDirectory {
 		);
 		$this->changed();
 
-		return self::attributeResult( $this->find( $id ) );
+		return $this->attributeResult( $this->find( $id ) );
 	}
 
 	public function deleteAttribute( int $id ): array {
@@ -195,19 +206,20 @@ final class Attributes implements AttributeDirectory {
 		);
 		$this->changed();
 
-		return self::attributeResult( $attribute );
+		return $this->attributeResult( $attribute );
 	}
 
 	public function values( int $attribute_id, string $search, ListRequest $request ): array {
 		$this->allow();
 		$this->find( $attribute_id );
+		$languages = $this->otherLanguages();
 
 		return array_map(
 			static fn( AttributeValue $value ): array => array(
 				'id'      => $value->id,
 				'version' => $value->version,
 				'name'    => $value->name,
-				'value'   => AttributeSerializer::value( $value ),
+				'value'   => AttributeSerializer::value( $value, $languages ),
 			),
 			$this->attributes->valuePage( $attribute_id, $search, $request )
 		);
@@ -216,7 +228,7 @@ final class Attributes implements AttributeDirectory {
 	public function value( int $attribute_id, int $value_id ): array {
 		$this->allow();
 
-		return self::valueResult( $this->findValue( $this->find( $attribute_id ), $value_id ) );
+		return $this->valueResult( $this->findValue( $this->find( $attribute_id ), $value_id ) );
 	}
 
 	public function createValue( int $attribute_id, array $input ): array {
@@ -227,15 +239,16 @@ final class Attributes implements AttributeDirectory {
 			throw DomainError::of( 'mercatus_attribute_values_closed' );
 		}
 		$valid = AttributeInput::value( $input, true );
+		$names = $this->names( $input, array() );
 		$name  = $valid['name'] ?? '';
 		$slug  = $valid['slug'] ?? self::slugOf( $name );
 		if ( null !== $this->attributes->matching( $attribute->id, $slug, $name ) ) {
 			throw DomainError::of( 'mercatus_attribute_value_taken', array( 'field' => 'name' ) );
 		}
-		$value_id = $this->insertValue( $attribute, $slug, $name, 0, $valid['sort_order'] ?? 0 );
+		$value_id = $this->insertValue( $attribute, $slug, $name, 0, $valid['sort_order'] ?? 0, $names );
 		$this->changed();
 
-		return self::valueResult( $this->findValue( $attribute, $value_id ) );
+		return $this->valueResult( $this->findValue( $attribute, $value_id ) );
 	}
 
 	/**
@@ -255,7 +268,7 @@ final class Attributes implements AttributeDirectory {
 		if ( '' === $name || mb_strlen( $name ) > AttributeInput::NAME_MAX ) {
 			throw DomainError::of( 'mercatus_product_invalid', array( 'field' => 'specifications' ) );
 		}
-		$existing = $this->attributes->matching( $attribute->id, self::slugOf( $name ), $name );
+		$existing = $this->attributes->matching( $attribute->id, self::slugOf( $name ), $name, $this->language() );
 		if ( null !== $existing ) {
 			return array( $existing->id, false );
 		}
@@ -276,16 +289,22 @@ final class Attributes implements AttributeDirectory {
 			throw self::invalid( 'slug' );
 		}
 		$valid   = AttributeInput::value( $changes, false );
-		$changed = new AttributeValue( $value->id, $value->attributeId, $valid['slug'] ?? $value->slug, $valid['name'] ?? $value->name, $value->i18n, $value->termId, $value->createdBy, $valid['sort_order'] ?? $value->sortOrder, $value->version );
+		$names   = $this->names( $changes, $value->i18n );
+		$changed = new AttributeValue( $value->id, $value->attributeId, $valid['slug'] ?? $value->slug, $valid['name'] ?? $value->name, $names, $value->termId, $value->createdBy, $valid['sort_order'] ?? $value->sortOrder, $value->version );
 		$taken   = $this->attributes->matching( $attribute->id, $changed->slug, $changed->name );
 		if ( null !== $taken && $taken->id !== $value->id ) {
 			throw DomainError::of( 'mercatus_attribute_value_taken', array( 'field' => isset( $valid['slug'] ) ? 'slug' : 'name' ) );
 		}
-		$fields = array_keys( $valid );
+		$fields  = array_values( array_unique( array_merge( array_keys( $valid ), $names === $value->i18n ? array() : array( 'i18n' ) ) ) );
+		$renamed = $changed->name !== $value->name || $names !== $value->i18n;
 		$this->transactions->run(
-			function () use ( $changed, $expected, $fields ): void {
+			function () use ( $changed, $expected, $fields, $renamed ): void {
 				if ( ! $this->attributes->updateValue( $changed, $expected, $this->clock->now() ) ) {
 					throw DomainError::of( 'mercatus_version_conflict' );
+				}
+				if ( $renamed ) {
+					// Its products' search text holds its names in each language (CTL-40).
+					$this->walk->queue( $changed->attributeId, $changed->id );
 				}
 				$this->events->publish(
 					'catalog.attribute_value.updated',
@@ -303,7 +322,7 @@ final class Attributes implements AttributeDirectory {
 		);
 		$this->changed();
 
-		return self::valueResult( $this->findValue( $attribute, $value_id ) );
+		return $this->valueResult( $this->findValue( $attribute, $value_id ) );
 	}
 
 	public function deleteValue( int $attribute_id, int $value_id ): array {
@@ -334,7 +353,7 @@ final class Attributes implements AttributeDirectory {
 		);
 		$this->changed();
 
-		return self::valueResult( $value );
+		return $this->valueResult( $value );
 	}
 
 	public function mergeValue( int $attribute_id, int $value_id, int $into ): array {
@@ -367,7 +386,7 @@ final class Attributes implements AttributeDirectory {
 		);
 		$this->changed();
 
-		return self::valueResult( $target );
+		return $this->valueResult( $target );
 	}
 
 	public function map( int $category_id ): array {
@@ -416,31 +435,49 @@ final class Attributes implements AttributeDirectory {
 	}
 
 	public function schema( int $category_id ): array {
-		$schema = $this->cache->remember(
+		$language = $this->language();
+		$schema   = $this->cache->remember(
 			'mercatus_categories',
-			'schema:' . $category_id . ':r' . $this->cache->revision( self::SCOPE ) . '.' . $this->cache->revision( CategoryIndex::SCOPE ),
+			'schema:' . $category_id . ':' . $language . ':r' . $this->cache->revision( self::SCOPE ) . '.' . $this->cache->revision( CategoryIndex::SCOPE ),
 			self::TTL,
 			// The cache never holds null, so an unknown category is remembered as false.
-			fn(): array|false => $this->buildSchema( $category_id ) ?? false
+			fn(): array|false => $this->buildSchema( $category_id, $language ) ?? false
 		);
 
 		return is_array( $schema ) ? $schema : throw DomainError::of( 'mercatus_category_unknown' );
 	}
 
-	public function terms( int $attribute_id, string $search, ListRequest $request ): array {
-		$page = implode( '|', array( $request->perPage, $request->afterId ?? 0, (string) ( $request->afterValue ?? '' ), $search ) );
-		$rows = $this->cache->remember(
+	public function valueNames( array $ids ): array {
+		if ( array() === $ids ) {
+			return array();
+		}
+		sort( $ids );
+		$language = $this->language();
+
+		return $this->cache->remember(
 			'mercatus_facets',
-			'terms:' . $attribute_id . ':r' . $this->cache->revision( self::SCOPE ) . ':' . md5( $page ),
+			'value_names:' . $language . ':' . md5( implode( ',', $ids ) ) . ':r' . $this->cache->revision( self::SCOPE ),
+			self::TTL,
+			fn(): array => array_map( static fn( AttributeValue $value ): string => $value->nameIn( $language ), $this->attributes->valuesByIds( $ids ) )
+		);
+	}
+
+	public function terms( int $attribute_id, string $search, ListRequest $request ): array {
+		$language = $this->language();
+		$page     = implode( '|', array( $request->perPage, $request->afterId ?? 0, (string) ( $request->afterValue ?? '' ), $search ) );
+		$rows     = $this->cache->remember(
+			'mercatus_facets',
+			'terms:' . $attribute_id . ':' . $language . ':r' . $this->cache->revision( self::SCOPE ) . ':' . md5( $page ),
 			self::TTL,
 			fn(): array|false => null === $this->attributes->byId( $attribute_id ) ? false : array_map(
+				// Pages follow the original names, which the cursor holds; each term reads in the visitor's language.
 				static fn( AttributeValue $value ): array => array(
 					'id'      => $value->id,
 					'version' => $value->version,
 					'name'    => $value->name,
-					'term'    => AttributeSerializer::term( $value ),
+					'term'    => AttributeSerializer::term( $value, $language ),
 				),
-				$this->attributes->valuePage( $attribute_id, $search, $request )
+				$this->attributes->valuePage( $attribute_id, $search, $request, $language )
 			)
 		);
 
@@ -451,10 +488,11 @@ final class Attributes implements AttributeDirectory {
 	 * A category's schema, read in two queries: the maps on its path with their attributes, then the first
 	 * values of its selects.
 	 *
-	 * @param int $category_id Category, in any language.
+	 * @param int    $category_id Category, in any language.
+	 * @param string $language    The visitor's language, or ''.
 	 * @return array<string, mixed>|null Null when it's no category.
 	 */
-	private function buildSchema( int $category_id ): ?array {
+	private function buildSchema( int $category_id, string $language ): ?array {
 		$rows = $this->maps->schemaRows( $category_id );
 		if ( null === $rows ) {
 			return null;
@@ -474,7 +512,7 @@ final class Attributes implements AttributeDirectory {
 		$lists   = array_values( array_filter( array_keys( $attributes ), static fn( int $id ): bool => $attributes[ $id ]->type()->hasValues() ) );
 		$values  = $this->attributes->firstValues( $lists, self::SCHEMA_VALUES );
 		$entries = array();
-		$stamp   = array( $rows['version'] );
+		$stamp   = array( $rows['version'], $language );
 		foreach ( $merged as $entry ) {
 			$attribute = $attributes[ $entry['attribute_id'] ];
 			$type      = $attribute->type();
@@ -485,7 +523,7 @@ final class Attributes implements AttributeDirectory {
 			$entries[] = array(
 				'id'              => $attribute->id,
 				'slug'            => $attribute->slug,
-				'name'            => $attribute->name,
+				'name'            => $attribute->nameIn( $language ),
 				'type'            => $attribute->type,
 				'unit'            => $attribute->unit,
 				'required'        => $entry['required'],
@@ -493,7 +531,7 @@ final class Attributes implements AttributeDirectory {
 				'multiple'        => $type->multiple(),
 				'open'            => $type->open() && ! $attribute->linked(),
 				'linked'          => $attribute->linked(),
-				'values'          => array_map( static fn( AttributeValue $value ): array => AttributeSerializer::term( $value ), $first['values'] ),
+				'values'          => array_map( static fn( AttributeValue $value ): array => AttributeSerializer::term( $value, $language ), $first['values'] ),
 				'values_complete' => $first['total'] <= self::SCHEMA_VALUES,
 			);
 			$stamp[]   = $attribute->id . ':' . $attribute->version;
@@ -581,13 +619,14 @@ final class Attributes implements AttributeDirectory {
 	 * @param Attribute $attribute  Attribute.
 	 * @param string    $slug       Slug, unique in the attribute.
 	 * @param string    $name       Name.
-	 * @param int       $vendor_id  The vendor who added it, or 0.
-	 * @param int       $sort_order Place.
+	 * @param int                   $vendor_id  The vendor who added it, or 0.
+	 * @param int                   $sort_order Place.
+	 * @param array<string, string> $names      Its names in other languages (CTL-45).
 	 */
-	private function insertValue( Attribute $attribute, string $slug, string $name, int $vendor_id, int $sort_order ): int {
+	private function insertValue( Attribute $attribute, string $slug, string $name, int $vendor_id, int $sort_order, array $names = array() ): int {
 		return (int) $this->transactions->run(
-			function () use ( $attribute, $slug, $name, $vendor_id, $sort_order ): int {
-				$id = $this->attributes->insertValue( $attribute->id, $slug, $name, $vendor_id, $sort_order, $this->clock->now() );
+			function () use ( $attribute, $slug, $name, $vendor_id, $sort_order, $names ): int {
+				$id = $this->attributes->insertValue( $attribute->id, $slug, $name, $vendor_id, $sort_order, $this->clock->now(), 0, $names );
 				$this->events->publish(
 					'catalog.attribute_value.created',
 					'attribute_value',
@@ -679,9 +718,9 @@ final class Attributes implements AttributeDirectory {
 	 * @param Attribute $attribute Attribute.
 	 * @return array{attribute: array<string, mixed>, version: int}
 	 */
-	private static function attributeResult( Attribute $attribute ): array {
+	private function attributeResult( Attribute $attribute ): array {
 		return array(
-			'attribute' => AttributeSerializer::attribute( $attribute ),
+			'attribute' => AttributeSerializer::attribute( $attribute, $this->otherLanguages() ),
 			'version'   => $attribute->version,
 		);
 	}
@@ -692,11 +731,43 @@ final class Attributes implements AttributeDirectory {
 	 * @param AttributeValue $value Value.
 	 * @return array{value: array<string, mixed>, version: int}
 	 */
-	private static function valueResult( AttributeValue $value ): array {
+	private function valueResult( AttributeValue $value ): array {
 		return array(
-			'value'   => AttributeSerializer::value( $value ),
+			'value'   => AttributeSerializer::value( $value, $this->otherLanguages() ),
 			'version' => $value->version,
 		);
+	}
+
+	/**
+	 * Names by language with the request's `i18n` applied, when it has one (CTL-45).
+	 *
+	 * @param array<string, mixed>  $input The request's fields.
+	 * @param array<string, string> $names The names so far.
+	 * @return array<string, string>
+	 * @throws DomainError When a language or a name doesn't fit.
+	 */
+	private function names( array $input, array $names ): array {
+		return array_key_exists( 'i18n', $input ) ? AttributeInput::withNames( $names, AttributeInput::names( $input['i18n'], $this->otherLanguages() ) ) : $names;
+	}
+
+	/**
+	 * The site's languages besides its default, which `i18n` holds; none without a multilingual plugin.
+	 *
+	 * @return list<string>
+	 */
+	private function otherLanguages(): array {
+		$default = $this->languages->defaultLanguage();
+
+		return array_values( array_filter( $this->languages->languages(), static fn( string $language ): bool => $language !== $default ) );
+	}
+
+	/**
+	 * The visitor's language when it isn't the site's default, which names read in; otherwise ''.
+	 */
+	private function language(): string {
+		$language = $this->languages->currentLanguage();
+
+		return '' === $language || $language === $this->languages->defaultLanguage() ? '' : $language;
 	}
 
 	/**

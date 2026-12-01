@@ -39,14 +39,14 @@ final class AttributeRepository {
 	/**
 	 * Creates an attribute and returns its ID.
 	 *
-	 * @param array{name: string, slug: string, type: string, unit: string, is_filterable: bool, sort_order: int, woo_attribute_id?: int} $fields Fields.
-	 * @param DateTimeImmutable                                                                                                           $now    Current time.
+	 * @param array{name: string, slug: string, type: string, unit: string, is_filterable: bool, sort_order: int, woo_attribute_id?: int, i18n?: array<string, string>} $fields Fields.
+	 * @param DateTimeImmutable                                                                                                                                         $now    Current time.
 	 * @throws RuntimeException When the database refuses it.
 	 */
 	public function insert( array $fields, DateTimeImmutable $now ): int {
 		$time = EventPayloadSerializer::format( $now );
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery -- the module's own table.
-		$inserted = $this->db->query( self::prepared( $this->db, 'INSERT INTO %i (slug, name, i18n, type, unit, is_filterable, woo_attribute_id, sort_order, created_at, updated_at) VALUES (%s, %s, %s, %s, %s, %d, %d, %d, %s, %s)', $this->attributes(), $fields['slug'], $fields['name'], '{}', $fields['type'], $fields['unit'], (int) $fields['is_filterable'], $fields['woo_attribute_id'] ?? 0, $fields['sort_order'], $time, $time ) );
+		$inserted = $this->db->query( self::prepared( $this->db, 'INSERT INTO %i (slug, name, i18n, type, unit, is_filterable, woo_attribute_id, sort_order, created_at, updated_at) VALUES (%s, %s, %s, %s, %s, %d, %d, %d, %s, %s)', $this->attributes(), $fields['slug'], $fields['name'], self::json( $fields['i18n'] ?? array() ), $fields['type'], $fields['unit'], (int) $fields['is_filterable'], $fields['woo_attribute_id'] ?? 0, $fields['sort_order'], $time, $time ) );
 		if ( 1 !== $inserted ) {
 			throw new RuntimeException( 'The attribute could not be created.' );
 		}
@@ -63,7 +63,7 @@ final class AttributeRepository {
 	 */
 	public function update( Attribute $attribute, int $expected, DateTimeImmutable $now ): bool {
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery -- the module's own table.
-		$updated = $this->db->query( self::prepared( $this->db, 'UPDATE %i SET slug = %s, name = %s, unit = %s, is_filterable = %d, sort_order = %d, updated_at = %s, version = version + 1 WHERE id = %d AND version = %d', $this->attributes(), $attribute->slug, $attribute->name, $attribute->unit, (int) $attribute->filterable, $attribute->sortOrder, EventPayloadSerializer::format( $now ), $attribute->id, $expected ) );
+		$updated = $this->db->query( self::prepared( $this->db, 'UPDATE %i SET slug = %s, name = %s, i18n = %s, unit = %s, is_filterable = %d, sort_order = %d, updated_at = %s, version = version + 1 WHERE id = %d AND version = %d', $this->attributes(), $attribute->slug, $attribute->name, self::json( $attribute->i18n ), $attribute->unit, (int) $attribute->filterable, $attribute->sortOrder, EventPayloadSerializer::format( $now ), $attribute->id, $expected ) );
 
 		return 1 === $updated;
 	}
@@ -215,12 +215,13 @@ final class AttributeRepository {
 	 * @param int               $sort_order   Place.
 	 * @param DateTimeImmutable $now          Current time.
 	 * @param int               $term_id      The WooCommerce term it mirrors, or 0 (CTL-42).
+	 * @param array<string, string> $i18n Names in other languages (CTL-45).
 	 * @throws RuntimeException When the database refuses it.
 	 */
-	public function insertValue( int $attribute_id, string $slug, string $name, int $created_by, int $sort_order, DateTimeImmutable $now, int $term_id = 0 ): int {
+	public function insertValue( int $attribute_id, string $slug, string $name, int $created_by, int $sort_order, DateTimeImmutable $now, int $term_id = 0, array $i18n = array() ): int {
 		$time = EventPayloadSerializer::format( $now );
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery -- the module's own table.
-		$inserted = $this->db->query( self::prepared( $this->db, 'INSERT INTO %i (attribute_id, slug, name, i18n, term_id, created_by, sort_order, created_at, updated_at) VALUES (%d, %s, %s, %s, %d, %d, %d, %s, %s)', $this->values(), $attribute_id, $slug, $name, '{}', $term_id, $created_by, $sort_order, $time, $time ) );
+		$inserted = $this->db->query( self::prepared( $this->db, 'INSERT INTO %i (attribute_id, slug, name, i18n, term_id, created_by, sort_order, created_at, updated_at) VALUES (%d, %s, %s, %s, %d, %d, %d, %s, %s)', $this->values(), $attribute_id, $slug, $name, self::json( $i18n ), $term_id, $created_by, $sort_order, $time, $time ) );
 		if ( 1 !== $inserted ) {
 			throw new RuntimeException( 'The value could not be created.' );
 		}
@@ -237,7 +238,7 @@ final class AttributeRepository {
 	 */
 	public function updateValue( AttributeValue $value, int $expected, DateTimeImmutable $now ): bool {
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery -- the module's own table.
-		$updated = $this->db->query( self::prepared( $this->db, 'UPDATE %i SET slug = %s, name = %s, sort_order = %d, updated_at = %s, version = version + 1 WHERE id = %d AND version = %d', $this->values(), $value->slug, $value->name, $value->sortOrder, EventPayloadSerializer::format( $now ), $value->id, $expected ) );
+		$updated = $this->db->query( self::prepared( $this->db, 'UPDATE %i SET slug = %s, name = %s, i18n = %s, sort_order = %d, updated_at = %s, version = version + 1 WHERE id = %d AND version = %d', $this->values(), $value->slug, $value->name, self::json( $value->i18n ), $value->sortOrder, EventPayloadSerializer::format( $now ), $value->id, $expected ) );
 
 		return 1 === $updated;
 	}
@@ -287,10 +288,12 @@ final class AttributeRepository {
 	 * @param int    $attribute_id Attribute.
 	 * @param string $slug         Slug.
 	 * @param string $name         Name.
+	 * @param string $language     A language whose names match too, or ''.
 	 */
-	public function matching( int $attribute_id, string $slug, string $name ): ?AttributeValue {
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery -- the module's own table; the collation ignores case.
-		$row = $this->db->get_row( self::prepared( $this->db, 'SELECT ' . self::VALUE . ' FROM %i WHERE attribute_id = %d AND ( slug = %s OR name = %s ) ORDER BY id LIMIT 1', $this->values(), $attribute_id, $slug, $name ), ARRAY_A );
+	public function matching( int $attribute_id, string $slug, string $name, string $language = '' ): ?AttributeValue {
+		$translated = '' === $language ? '' : self::prepared( $this->db, ' OR LOWER( JSON_UNQUOTE( JSON_EXTRACT( i18n, %s ) ) ) = LOWER( %s )', self::path( $language ), $name );
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.NotPrepared -- the module's own table, the collation ignores case; every part prepared.
+		$row = $this->db->get_row( self::prepared( $this->db, 'SELECT ' . self::VALUE . ' FROM %i WHERE attribute_id = %d AND ( slug = %s OR name = %s', $this->values(), $attribute_id, $slug, $name ) . $translated . ' ) ORDER BY id LIMIT 1', ARRAY_A );
 
 		return is_array( $row ) ? AttributeValue::fromArray( $row ) : null;
 	}
@@ -325,12 +328,19 @@ final class AttributeRepository {
 	 * @param int         $attribute_id Attribute.
 	 * @param string      $search       The start of the name, or ''.
 	 * @param ListRequest $request      Page.
+	 * @param string      $language     A language whose names the search matches too, or ''.
 	 * @return list<AttributeValue>
 	 */
-	public function valuePage( int $attribute_id, string $search, ListRequest $request ): array {
+	public function valuePage( int $attribute_id, string $search, ListRequest $request, string $language = '' ): array {
 		$where  = 'attribute_id = %d';
 		$values = array( $attribute_id );
-		if ( '' !== $search ) {
+		if ( '' !== $search && '' !== $language ) {
+			// The visitor's names match too; pages keep the original names' order (CTL-45).
+			$where   .= ' AND ( name LIKE %s OR LOWER( JSON_UNQUOTE( JSON_EXTRACT( i18n, %s ) ) ) LIKE LOWER( %s ) )';
+			$values[] = $this->db->esc_like( $search ) . '%';
+			$values[] = self::path( $language );
+			$values[] = $this->db->esc_like( $search ) . '%';
+		} elseif ( '' !== $search ) {
 			$where   .= ' AND name LIKE %s';
 			$values[] = $this->db->esc_like( $search ) . '%';
 		}
@@ -386,5 +396,23 @@ final class AttributeRepository {
 	 */
 	private function values(): string {
 		return $this->db->prefix . 'mercatus_attribute_values';
+	}
+
+	/**
+	 * Names by language as stored: a JSON object, `{}` when there are none.
+	 *
+	 * @param array<string, string> $names Names by language.
+	 */
+	private static function json( array $names ): string {
+		return array() === $names ? '{}' : (string) wp_json_encode( $names, JSON_UNESCAPED_UNICODE );
+	}
+
+	/**
+	 * The JSON path to a language's name in `i18n`.
+	 *
+	 * @param string $language Language.
+	 */
+	private static function path( string $language ): string {
+		return '$."' . str_replace( array( '\\', '"' ), '', $language ) . '"';
 	}
 }

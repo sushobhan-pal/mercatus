@@ -141,7 +141,7 @@ final class AttributeRoutes {
 	public function create( WP_REST_Request $request ): WP_REST_Response|WP_Error {
 		return $this->guard(
 			function () use ( $request ): WP_REST_Response {
-				$response = self::result( $this->attributes->createAttribute( self::fields( $request, array( 'name', 'slug', 'type', 'unit', 'is_filterable', 'sort_order' ) ) ), 'attribute' );
+				$response = self::result( $this->attributes->createAttribute( self::fields( $request, array( 'name', 'slug', 'type', 'unit', 'is_filterable', 'sort_order', 'i18n' ) ) ), 'attribute' );
 				$response->set_status( 201 );
 
 				return $response;
@@ -155,7 +155,7 @@ final class AttributeRoutes {
 	 * @param WP_REST_Request $request Request.
 	 */
 	public function update( WP_REST_Request $request ): WP_REST_Response|WP_Error {
-		return $this->guard( fn(): WP_REST_Response => self::result( $this->attributes->updateAttribute( self::id( $request ), self::fields( $request, array( 'name', 'slug', 'type', 'unit', 'is_filterable', 'sort_order' ) ), self::expected( $request ) ), 'attribute' ) );
+		return $this->guard( fn(): WP_REST_Response => self::result( $this->attributes->updateAttribute( self::id( $request ), self::fields( $request, array( 'name', 'slug', 'type', 'unit', 'is_filterable', 'sort_order', 'i18n' ) ), self::expected( $request ) ), 'attribute' ) );
 	}
 
 	/**
@@ -190,7 +190,7 @@ final class AttributeRoutes {
 	public function createValue( WP_REST_Request $request ): WP_REST_Response|WP_Error {
 		return $this->guard(
 			function () use ( $request ): WP_REST_Response {
-				$response = self::result( $this->attributes->createValue( self::id( $request ), self::fields( $request, array( 'name', 'slug', 'sort_order' ) ) ), 'value' );
+				$response = self::result( $this->attributes->createValue( self::id( $request ), self::fields( $request, array( 'name', 'slug', 'sort_order', 'i18n' ) ) ), 'value' );
 				$response->set_status( 201 );
 
 				return $response;
@@ -213,7 +213,7 @@ final class AttributeRoutes {
 	 * @param WP_REST_Request $request Request.
 	 */
 	public function updateValue( WP_REST_Request $request ): WP_REST_Response|WP_Error {
-		return $this->guard( fn(): WP_REST_Response => self::result( $this->attributes->updateValue( self::id( $request ), self::valueId( $request ), self::fields( $request, array( 'name', 'slug', 'sort_order' ) ), self::expected( $request ) ), 'value' ) );
+		return $this->guard( fn(): WP_REST_Response => self::result( $this->attributes->updateValue( self::id( $request ), self::valueId( $request ), self::fields( $request, array( 'name', 'slug', 'sort_order', 'i18n' ) ), self::expected( $request ) ), 'value' ) );
 	}
 
 	/**
@@ -462,6 +462,7 @@ final class AttributeRoutes {
 				'description' => 'Whether buyers filter by it.',
 			),
 			'sort_order'    => array( 'type' => 'integer' ),
+			'i18n'          => self::i18nArg(),
 		);
 		if ( $creating ) {
 			$args['type'] = array(
@@ -492,6 +493,37 @@ final class AttributeRoutes {
 				'maxLength' => AttributeFields::SLUG_MAX,
 			),
 			'sort_order' => array( 'type' => 'integer' ),
+			'i18n'       => self::i18nArg(),
+		);
+	}
+
+	/**
+	 * Names in other languages, for attributes and values (CTL-45).
+	 *
+	 * @return array<string, mixed>
+	 */
+	private static function i18nArg(): array {
+		return array(
+			'type'                 => 'object',
+			'additionalProperties' => array(
+				'type'      => array( 'string', 'null' ),
+				'maxLength' => AttributeFields::NAME_MAX,
+			),
+			'description'          => 'With a multilingual plugin: the name in some of the site\'s other languages, by language code. An empty name or null removes one; languages left out keep theirs.',
+		);
+	}
+
+	/**
+	 * Names in other languages, in responses (CTL-45).
+	 *
+	 * @return array<string, mixed>
+	 */
+	private static function i18nSchema(): array {
+		return array(
+			'type'                 => 'object',
+			'required'             => false,
+			'additionalProperties' => array( 'type' => 'string' ),
+			'description'          => 'With a multilingual plugin: the name in each of the site\'s other languages, empty where it has none.',
 		);
 	}
 
@@ -547,9 +579,10 @@ final class AttributeRoutes {
 				'is_filterable'       => array( 'type' => 'boolean' ),
 				'linked_attribute_id' => array(
 					'type'        => 'integer',
-					'description' => 'The shared variation attribute it mirrors, or 0; a linked one changes in WooCommerce.',
+					'description' => 'The shared variation attribute it mirrors, or 0; a linked one changes in WooCommerce, but its names in other languages change here.',
 				),
 				'sort_order'          => array( 'type' => 'integer' ),
+				'i18n'                => self::i18nSchema(),
 			)
 		);
 	}
@@ -571,6 +604,7 @@ final class AttributeRoutes {
 					'type'        => 'integer',
 					'description' => 'The vendor who added it from a product, or 0.',
 				),
+				'i18n'               => self::i18nSchema(),
 			)
 		);
 	}

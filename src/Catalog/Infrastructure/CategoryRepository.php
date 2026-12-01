@@ -104,6 +104,23 @@ final class CategoryRepository {
 	}
 
 	/**
+	 * A language's translated categories, by their originals (CTL-47).
+	 *
+	 * @param string $language Language.
+	 * @return array<int, int> Category in that language, by original.
+	 */
+	public function translationsIn( string $language ): array {
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery -- the module's own table.
+		$rows = $this->db->get_results( self::prepared( $this->db, 'SELECT original_id, category_id FROM %i WHERE language = %s AND category_id <> original_id', $this->table(), $language ), ARRAY_A );
+		$map  = array();
+		foreach ( is_array( $rows ) ? $rows : array() as $row ) {
+			$map[ (int) $row['original_id'] ] = (int) $row['category_id'];
+		}
+
+		return $map;
+	}
+
+	/**
 	 * The translation of a category into a language, by its original.
 	 *
 	 * @param int    $original_id The category in the site's default language, or itself.

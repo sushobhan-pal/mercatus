@@ -12,9 +12,7 @@ namespace Mercatus\Core\Catalog\Infrastructure;
 use Mercatus\Core\Catalog\Application\AttributeDirectory;
 use Mercatus\Core\Catalog\Application\CatalogOffers;
 use Mercatus\Core\Catalog\Application\CatalogSettings;
-use Mercatus\Core\Catalog\Domain\AttributeValue;
 use Mercatus\Core\Catalog\Domain\NumberAttributeType;
-use Mercatus\Core\Contracts\Cache\CachePort;
 use Mercatus\Core\Contracts\Settings\SettingsReader;
 use Mercatus\Core\Contracts\Settings\SettingsWriter;
 use Mercatus\Core\Shared\Errors\DomainError;
@@ -41,11 +39,6 @@ final class CatalogPage {
 	private const VALUES_SHOWN = 20;
 
 	/**
-	 * How long values' names stay cached; a change to attributes renews them.
-	 */
-	private const TTL = 3600;
-
-	/**
 	 * The query string's names for the catalog read's filters. They're prefixed, as the store blocks' are, so
 	 * WordPress's `search` and `orderby` and WooCommerce's `min_price` and `max_price` keep their own meaning.
 	 */
@@ -62,20 +55,16 @@ final class CatalogPage {
 	/**
 	 * Creates the page.
 	 *
-	 * @param CatalogOffers       $offers     The catalog read.
-	 * @param AttributeDirectory  $attributes Category schemas, for the filters.
-	 * @param AttributeRepository $values     Values, for the names of those past a schema's first ones.
-	 * @param CategoryIndex       $categories The category index, for the tree.
-	 * @param CachePort           $cache      Cache.
-	 * @param SettingsReader      $settings   Settings.
-	 * @param SettingsWriter      $writer     Records the page Mercatus makes.
+	 * @param CatalogOffers      $offers     The catalog read.
+	 * @param AttributeDirectory $attributes Category schemas and values' names, for the filters.
+	 * @param CategoryIndex      $categories The category index, for the tree.
+	 * @param SettingsReader     $settings   Settings.
+	 * @param SettingsWriter     $writer     Records the page Mercatus makes.
 	 */
 	public function __construct(
 		private CatalogOffers $offers,
 		private AttributeDirectory $attributes,
-		private AttributeRepository $values,
 		private CategoryIndex $categories,
-		private CachePort $cache,
 		private SettingsReader $settings,
 		private SettingsWriter $writer,
 	) {}
@@ -311,7 +300,7 @@ final class CatalogPage {
 	 *
 	 * @param array<string, mixed> $filters  Filters.
 	 * @param int                  $category The browsed category, or 0.
-	 * @param array<int, int>      $counts   Products by original category; empty when not counted.
+	 * @param array<int, int>      $counts   Products by category, in the visitor's language; empty when not counted.
 	 */
 	private function categoryLinks( array $filters, int $category, array $counts ): string {
 		$down = $filters;
@@ -328,7 +317,7 @@ final class CatalogPage {
 		}
 		$links = '';
 		foreach ( $this->categories->children( $category, '', new ListRequest( 'name', 'asc', 100 ) ) as $child ) {
-			$count = $counts[ $child['original_id'] ] ?? 0;
+			$count = $counts[ $child['category_id'] ] ?? 0;
 			if ( 0 === $count && array() !== $counts ) {
 				continue;
 			}
@@ -390,7 +379,7 @@ final class CatalogPage {
 	}
 
 	/**
-	 * Values' names: the schema's first values, then the others shown, read once and cached.
+	 * Values' names in the visitor's language: the schema's first values, then the others shown.
 	 *
 	 * @param list<array<string, mixed>> $schema The browsed category's filterable attributes.
 	 * @param array<int, list<int>>      $shown  The values shown, by attribute.
@@ -404,18 +393,8 @@ final class CatalogPage {
 			}
 		}
 		$missing = array_values( array_diff( array_merge( array(), ...array_values( $shown ) ), array_keys( $names ) ) );
-		if ( array() === $missing ) {
-			return $names;
-		}
-		sort( $missing );
-		$found = $this->cache->remember(
-			'mercatus_facets',
-			'value_names:' . md5( implode( ',', $missing ) ) . ':r' . $this->cache->revision( Attributes::SCOPE ),
-			self::TTL,
-			fn(): array => array_map( static fn( AttributeValue $value ): string => $value->name, $this->values->valuesByIds( $missing ) )
-		);
 
-		return $names + $found;
+		return $names + $this->attributes->valueNames( $missing );
 	}
 
 	/**

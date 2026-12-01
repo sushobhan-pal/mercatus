@@ -16,8 +16,8 @@ use Mercatus\Core\Shared\Projection\Projector;
 
 /**
  * One row per language: the product's name in that language, its SKUs, the names of its categories and their
- * ancestors in that language, and the names of the values its facets hold, its variations' included. Without a multilingual plugin there's one row, with no
- * language.
+ * ancestors in that language, and the names in that language of the values its facets hold, its variations'
+ * included. Without a multilingual plugin there's one row, with no language.
  */
 final class SearchProjector implements Projector {
 
@@ -62,17 +62,19 @@ final class SearchProjector implements Projector {
 				$value_ids[] = (int) $row['value_id'];
 			}
 		}
-		$value_names = array_map( static fn( $value ): string => $value->name, array_values( $this->attributes->valuesByIds( array_values( array_unique( $value_ids ) ) ) ) );
-		$originals   = $this->categories->ancestorsOf( array_values( array_filter( array_map( 'intval', is_array( $content['categories'] ?? null ) ? $content['categories'] : array() ) ) ) );
-		$rows        = $this->categories->byOriginals( $originals );
-		$cards       = $this->translations->cards( $product );
-		$languages   = $this->translations->languages();
-		$desired     = array();
+		$values    = array_values( $this->attributes->valuesByIds( array_values( array_unique( $value_ids ) ) ) );
+		$originals = $this->categories->ancestorsOf( array_values( array_filter( array_map( 'intval', is_array( $content['categories'] ?? null ) ? $content['categories'] : array() ) ) ) );
+		$rows      = $this->categories->byOriginals( $originals );
+		$cards     = $this->translations->cards( $product );
+		$languages = $this->translations->languages();
+		$desired   = array();
 		foreach ( array() === $languages ? array( '' ) : $languages as $language ) {
 			$names = array( (string) ( $cards[ $language ]['name'] ?? $content['name'] ) );
 			foreach ( $originals as $original ) {
 				$names[] = self::categoryName( $rows, $original, $language );
 			}
+			// Each language's values read in it, falling back to their own names (CTL-45).
+			$value_names          = array_map( static fn( $value ): string => $value->nameIn( $language ), $values );
 			$text                 = implode( ' ', array_unique( array_filter( array_merge( $names, $skus, $value_names ), static fn( string $part ): bool => '' !== trim( $part ) ) ) );
 			$desired[ $language ] = array(
 				'catalog_product_id' => (string) $key,

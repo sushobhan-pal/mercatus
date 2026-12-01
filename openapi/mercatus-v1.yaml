@@ -589,9 +589,14 @@ paths:
                           type: boolean
                         linked_attribute_id:
                           type: integer
-                          description: 'The shared variation attribute it mirrors, or 0; a linked one changes in WooCommerce.'
+                          description: 'The shared variation attribute it mirrors, or 0; a linked one changes in WooCommerce, but its names in other languages change here.'
                         sort_order:
                           type: integer
+                        i18n:
+                          type: object
+                          additionalProperties:
+                            type: string
+                          description: "With a multilingual plugin: the name in each of the site's other languages, empty where it has none."
                       required:
                         - id
                         - slug
@@ -649,6 +654,14 @@ paths:
                   description: 'Whether buyers filter by it.'
                 sort_order:
                   type: integer
+                i18n:
+                  type: object
+                  additionalProperties:
+                    type:
+                      - string
+                      - 'null'
+                    maxLength: 100
+                  description: "With a multilingual plugin: the name in some of the site's other languages, by language code. An empty name or null removes one; languages left out keep theirs."
                 type:
                   type: string
                   enum:
@@ -686,9 +699,14 @@ paths:
                     type: boolean
                   linked_attribute_id:
                     type: integer
-                    description: 'The shared variation attribute it mirrors, or 0; a linked one changes in WooCommerce.'
+                    description: 'The shared variation attribute it mirrors, or 0; a linked one changes in WooCommerce, but its names in other languages change here.'
                   sort_order:
                     type: integer
+                  i18n:
+                    type: object
+                    additionalProperties:
+                      type: string
+                    description: "With a multilingual plugin: the name in each of the site's other languages, empty where it has none."
                 required:
                   - id
                   - slug
@@ -751,9 +769,14 @@ paths:
                     type: boolean
                   linked_attribute_id:
                     type: integer
-                    description: 'The shared variation attribute it mirrors, or 0; a linked one changes in WooCommerce.'
+                    description: 'The shared variation attribute it mirrors, or 0; a linked one changes in WooCommerce, but its names in other languages change here.'
                   sort_order:
                     type: integer
+                  i18n:
+                    type: object
+                    additionalProperties:
+                      type: string
+                    description: "With a multilingual plugin: the name in each of the site's other languages, empty where it has none."
                 required:
                   - id
                   - slug
@@ -815,9 +838,14 @@ paths:
                     type: boolean
                   linked_attribute_id:
                     type: integer
-                    description: 'The shared variation attribute it mirrors, or 0; a linked one changes in WooCommerce.'
+                    description: 'The shared variation attribute it mirrors, or 0; a linked one changes in WooCommerce, but its names in other languages change here.'
                   sort_order:
                     type: integer
+                  i18n:
+                    type: object
+                    additionalProperties:
+                      type: string
+                    description: "With a multilingual plugin: the name in each of the site's other languages, empty where it has none."
                 required:
                   - id
                   - slug
@@ -867,6 +895,14 @@ paths:
                   description: 'Whether buyers filter by it.'
                 sort_order:
                   type: integer
+                i18n:
+                  type: object
+                  additionalProperties:
+                    type:
+                      - string
+                      - 'null'
+                    maxLength: 100
+                  description: "With a multilingual plugin: the name in some of the site's other languages, by language code. An empty name or null removes one; languages left out keep theirs."
       parameters:
         -
           name: id
@@ -902,9 +938,14 @@ paths:
                     type: boolean
                   linked_attribute_id:
                     type: integer
-                    description: 'The shared variation attribute it mirrors, or 0; a linked one changes in WooCommerce.'
+                    description: 'The shared variation attribute it mirrors, or 0; a linked one changes in WooCommerce, but its names in other languages change here.'
                   sort_order:
                     type: integer
+                  i18n:
+                    type: object
+                    additionalProperties:
+                      type: string
+                    description: "With a multilingual plugin: the name in each of the site's other languages, empty where it has none."
                 required:
                   - id
                   - slug
@@ -1015,6 +1056,11 @@ paths:
                         added_by_vendor_id:
                           type: integer
                           description: 'The vendor who added it from a product, or 0.'
+                        i18n:
+                          type: object
+                          additionalProperties:
+                            type: string
+                          description: "With a multilingual plugin: the name in each of the site's other languages, empty where it has none."
                       required:
                         - id
                         - attribute_id
@@ -1062,6 +1108,14 @@ paths:
                   maxLength: 100
                 sort_order:
                   type: integer
+                i18n:
+                  type: object
+                  additionalProperties:
+                    type:
+                      - string
+                      - 'null'
+                    maxLength: 100
+                  description: "With a multilingual plugin: the name in some of the site's other languages, by language code. An empty name or null removes one; languages left out keep theirs."
               required:
                 - name
       parameters:
@@ -1093,6 +1147,11 @@ paths:
                   added_by_vendor_id:
                     type: integer
                     description: 'The vendor who added it from a product, or 0.'
+                  i18n:
+                    type: object
+                    additionalProperties:
+                      type: string
+                    description: "With a multilingual plugin: the name in each of the site's other languages, empty where it has none."
                 required:
                   - id
                   - attribute_id
@@ -1154,6 +1213,11 @@ paths:
                   added_by_vendor_id:
                     type: integer
                     description: 'The vendor who added it from a product, or 0.'
+                  i18n:
+                    type: object
+                    additionalProperties:
+                      type: string
+                    description: "With a multilingual plugin: the name in each of the site's other languages, empty where it has none."
                 required:
                   - id
                   - attribute_id
@@ -1214,6 +1278,11 @@ paths:
                   added_by_vendor_id:
                     type: integer
                     description: 'The vendor who added it from a product, or 0.'
+                  i18n:
+                    type: object
+                    additionalProperties:
+                      type: string
+                    description: "With a multilingual plugin: the name in each of the site's other languages, empty where it has none."
                 required:
                   - id
                   - attribute_id
@@ -1253,6 +1322,14 @@ paths:
                   maxLength: 100
                 sort_order:
                   type: integer
+                i18n:
+                  type: object
+                  additionalProperties:
+                    type:
+                      - string
+                      - 'null'
+                    maxLength: 100
+                  description: "With a multilingual plugin: the name in some of the site's other languages, by language code. An empty name or null removes one; languages left out keep theirs."
       parameters:
         -
           name: id
@@ -1289,6 +1366,11 @@ paths:
                   added_by_vendor_id:
                     type: integer
                     description: 'The vendor who added it from a product, or 0.'
+                  i18n:
+                    type: object
+                    additionalProperties:
+                      type: string
+                    description: "With a multilingual plugin: the name in each of the site's other languages, empty where it has none."
                 required:
                   - id
                   - attribute_id
@@ -1363,6 +1445,11 @@ paths:
                   added_by_vendor_id:
                     type: integer
                     description: 'The vendor who added it from a product, or 0.'
+                  i18n:
+                    type: object
+                    additionalProperties:
+                      type: string
+                    description: "With a multilingual plugin: the name in each of the site's other languages, empty where it has none."
                 required:
                   - id
                   - attribute_id

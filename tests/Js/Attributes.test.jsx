@@ -1,7 +1,7 @@
 /**
  * The Attributes screen (CTL-33, CTL-37, CTL-38).
  */
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, test, vi } from 'vitest';
 import apiFetch from '@wordpress/api-fetch';
@@ -80,7 +80,101 @@ function answer( map = { category_id: 7, attributes: [] } ) {
 	} );
 }
 
+/**
+ * Answers the screen with one attribute on a multilingual site, and records its PATCH.
+ *
+ * @param {Object} attribute The attribute, with its i18n.
+ */
+function answerTranslated( attribute ) {
+	apiFetch.mockImplementation( ( { path, method } ) => {
+		if ( path.startsWith( `/mercatus/v1/attributes/${ attribute.id }` ) ) {
+			return Promise.resolve( ok( attribute, { ETag: '"v2"' } ) );
+		}
+		if ( path.startsWith( '/mercatus/v1/catalog/categories' ) ) {
+			return Promise.resolve( ok( page() ) );
+		}
+
+		return Promise.resolve(
+			ok( method === 'PATCH' ? attribute : page( [ attribute ] ) )
+		);
+	} );
+}
+
+/**
+ * The PATCH the screen sent.
+ *
+ * @return {Promise<Object>} Its options.
+ */
+async function patched() {
+	await waitFor( () =>
+		expect(
+			apiFetch.mock.calls.find(
+				( [ options ] ) => options.method === 'PATCH'
+			)
+		).toBeTruthy()
+	);
+
+	return apiFetch.mock.calls.find(
+		( [ options ] ) => options.method === 'PATCH'
+	)[ 0 ];
+}
+
 describe( 'Attributes screen', () => {
+	test( 'names an attribute in the site’s other languages', async () => {
+		answerTranslated( { ...material, i18n: { fr: '' } } );
+		render( <Attributes /> );
+
+		await userEvent.click(
+			await screen.findByRole( 'button', { name: 'Rename' } )
+		);
+		expect( await screen.findByLabelText( 'Language' ) ).toHaveValue(
+			'fr'
+		);
+		await userEvent.type(
+			screen.getByLabelText( 'Translated name' ),
+			'Matière'
+		);
+		await userEvent.click( screen.getByRole( 'button', { name: 'Save' } ) );
+
+		const patch = await patched();
+		expect( patch.path ).toContain( '/mercatus/v1/attributes/5' );
+		expect( patch.headers[ 'If-Match' ] ).toBe( '"v2"' );
+		expect( patch.data ).toEqual( {
+			name: 'Material',
+			i18n: { fr: 'Matière' },
+		} );
+	} );
+
+	test( 'translates a linked attribute, whose name WooCommerce keeps', async () => {
+		answerTranslated( {
+			...material,
+			id: 6,
+			name: 'Colour',
+			type: 'multiselect',
+			linked_attribute_id: 3,
+			i18n: { fr: '' },
+		} );
+		render( <Attributes /> );
+
+		await userEvent.click(
+			await screen.findByRole( 'button', { name: 'Translate' } )
+		);
+		expect(
+			within( await screen.findByRole( 'dialog' ) ).getByLabelText(
+				'Name'
+			)
+		).toBeDisabled();
+		await userEvent.type(
+			await screen.findByLabelText( 'Translated name' ),
+			'Couleur'
+		);
+		await userEvent.click( screen.getByRole( 'button', { name: 'Save' } ) );
+
+		expect( ( await patched() ).data ).toEqual( {
+			i18n: { fr: 'Couleur' },
+		} );
+	} );
+
 	test( 'adds a number with its unit, which only numbers have', async () => {
 		answer();
 		render( <Attributes /> );

@@ -138,18 +138,46 @@ function NewAttribute( { onAdd } ) {
 }
 
 /**
- * Renames a value, or an attribute, with its ETag.
+ * Renames a value, or an attribute, with its ETag. With a multilingual plugin, it names it in the site's other
+ * languages too, with the language switcher the product form has (CTL-45); a linked attribute keeps the name
+ * WooCommerce gives it, and only takes those.
  *
- * @param {Object}                  props         Props.
- * @param {string}                  props.title   Title.
- * @param {string}                  props.path    The resource's path.
- * @param {string}                  props.name    Its current name.
- * @param {() => void}              props.onClose Closes it.
- * @param {(error: ?Error) => void} props.onDone  Called when it's saved or refused.
+ * @param {Object}                  props            Props.
+ * @param {string}                  props.title      Title.
+ * @param {string}                  props.path       The resource's path.
+ * @param {string}                  props.name       Its current name.
+ * @param {boolean}                 [props.nameLock] Whether the name itself stays as it is.
+ * @param {() => void}              props.onClose    Closes it.
+ * @param {(error: ?Error) => void} props.onDone     Called when it's saved or refused.
  * @return {Element} The modal.
  */
-function RenameModal( { title, path, name, onClose, onDone } ) {
+function RenameModal( {
+	title,
+	path,
+	name,
+	nameLock = false,
+	onClose,
+	onDone,
+} ) {
 	const [ value, setValue ] = useState( name );
+	const [ names, setNames ] = useState( null );
+	const [ language, setLanguage ] = useState( '' );
+	useEffect( () => {
+		let current = true;
+		// Its names in the other languages; without them, it's a plain rename.
+		request( path )
+			.then( ( { data } ) => {
+				if ( current && data?.i18n ) {
+					setNames( data.i18n );
+					setLanguage( Object.keys( data.i18n )[ 0 ] ?? '' );
+				}
+			} )
+			.catch( () => {} );
+		return () => {
+			current = false;
+		};
+	}, [ path ] );
+	const languages = Object.keys( names ?? {} );
 
 	return (
 		<Modal title={ title } onRequestClose={ onClose }>
@@ -157,10 +185,41 @@ function RenameModal( { title, path, name, onClose, onDone } ) {
 				label={ __( 'Name', 'mercatus' ) }
 				value={ value }
 				maxLength={ 100 }
+				disabled={ nameLock }
 				onChange={ setValue }
 				__nextHasNoMarginBottom
 				__next40pxDefaultSize
 			/>
+			{ languages.length > 0 && (
+				<fieldset className="mercatus-fieldset">
+					<legend>{ __( 'Translations', 'mercatus' ) }</legend>
+					<SelectControl
+						label={ __( 'Language', 'mercatus' ) }
+						value={ language }
+						options={ languages.map( ( code ) => ( {
+							value: code,
+							label: code.toUpperCase(),
+						} ) ) }
+						onChange={ setLanguage }
+						__nextHasNoMarginBottom
+						__next40pxDefaultSize
+					/>
+					<TextControl
+						label={ __( 'Translated name', 'mercatus' ) }
+						help={ __(
+							'Left empty, buyers reading this language see the name above.',
+							'mercatus'
+						) }
+						value={ names[ language ] ?? '' }
+						maxLength={ 100 }
+						onChange={ ( text ) =>
+							setNames( { ...names, [ language ]: text } )
+						}
+						__nextHasNoMarginBottom
+						__next40pxDefaultSize
+					/>
+				</fieldset>
+			) }
 			<div className="mercatus-actions">
 				<Button
 					variant="primary"
@@ -170,7 +229,23 @@ function RenameModal( { title, path, name, onClose, onDone } ) {
 							const { etag } = await request( path );
 							await request( path, {
 								method: 'PATCH',
-								data: { name: value.trim() },
+								data: {
+									...( nameLock
+										? {}
+										: { name: value.trim() } ),
+									...( names
+										? {
+												i18n: Object.fromEntries(
+													Object.entries( names ).map(
+														( [ code, text ] ) => [
+															code,
+															text.trim(),
+														]
+													)
+												),
+											}
+										: {} ),
+								},
 								ifMatch: etag,
 							} );
 							onDone( null );
@@ -733,14 +808,21 @@ export default function Attributes() {
 											{ __( 'Values', 'mercatus' ) }
 										</Button>
 									) }
-									{ attribute.linked_attribute_id === 0 && (
+									{ ( attribute.linked_attribute_id === 0 ||
+										attribute.i18n ) && (
 										<Button
 											variant="secondary"
 											onClick={ () =>
 												setRenaming( attribute )
 											}
 										>
-											{ __( 'Rename', 'mercatus' ) }
+											{ attribute.linked_attribute_id ===
+											0
+												? __( 'Rename', 'mercatus' )
+												: __(
+														'Translate',
+														'mercatus'
+													) }
 										</Button>
 									) }
 									{ attribute.linked_attribute_id === 0 && (
@@ -792,9 +874,14 @@ export default function Attributes() {
 			<CategoryMap />
 			{ renaming && (
 				<RenameModal
-					title={ __( 'Rename attribute', 'mercatus' ) }
+					title={
+						renaming.linked_attribute_id === 0
+							? __( 'Rename attribute', 'mercatus' )
+							: __( 'Translate attribute', 'mercatus' )
+					}
 					path={ `/attributes/${ renaming.id }` }
 					name={ renaming.name }
+					nameLock={ renaming.linked_attribute_id !== 0 }
 					onClose={ () => setRenaming( null ) }
 					onDone={ async ( failure ) => {
 						setRenaming( null );

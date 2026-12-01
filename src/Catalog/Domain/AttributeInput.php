@@ -72,6 +72,44 @@ final class AttributeInput {
 	}
 
 	/**
+	 * Names in the site's other languages (CTL-45), by language. An empty name or null removes that language's.
+	 *
+	 * @param mixed        $input     Names by language.
+	 * @param list<string> $languages The site's languages besides its default.
+	 * @return array<string, string> By language; '' removes one.
+	 * @throws DomainError When a language isn't one of them, or a name doesn't fit.
+	 */
+	public static function names( mixed $input, array $languages ): array {
+		if ( ! is_array( $input ) || ( array() !== $input && array_is_list( $input ) ) ) {
+			throw self::invalid( 'i18n' );
+		}
+		$names = array();
+		foreach ( $input as $language => $name ) {
+			$name = $name ?? '';
+			if ( ! in_array( (string) $language, $languages, true ) || ! is_string( $name ) || mb_strlen( trim( $name ) ) > self::NAME_MAX ) {
+				throw self::invalid( 'i18n' );
+			}
+			$names[ (string) $language ] = trim( $name );
+		}
+
+		return $names;
+	}
+
+	/**
+	 * Names by language with changes applied: a name given replaces the old one, and an empty one removes it.
+	 *
+	 * @param array<string, string> $names   Names by language.
+	 * @param array<string, string> $changes Changes by language.
+	 * @return array<string, string>
+	 */
+	public static function withNames( array $names, array $changes ): array {
+		$merged = array_merge( $names, $changes );
+		ksort( $merged );
+
+		return array_filter( $merged, static fn( string $name ): bool => '' !== $name );
+	}
+
+	/**
 	 * A category's whole map: each attribute once, whether it's required, and its place.
 	 *
 	 * @param mixed $input The map's entries.

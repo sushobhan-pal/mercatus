@@ -145,6 +145,15 @@ interface AttributeDirectory {
 	public function schema( int $category_id ): array;
 
 	/**
+	 * Values' names in the visitor's language, falling back to their own (CTL-45). Values that don't exist are
+	 * left out.
+	 *
+	 * @param list<int> $ids Values.
+	 * @return array<int, string> By value.
+	 */
+	public function valueNames( array $ids ): array;
+
+	/**
 	 * A page of an attribute's values by name, for buyers and vendors.
 	 *
 	 * @param int         $attribute_id Attribute.

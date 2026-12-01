@@ -87,7 +87,7 @@ final class PublicCatalog implements CatalogOffers {
 			'per_page'    => $query->perPage,
 			'next_cursor' => $result->nextCursor,
 			'has_more'    => null !== $result->nextCursor,
-			'facets'      => self::facets( $result->facetCounts, $result->numberRanges, $result->facetCountsApproximate ),
+			'facets'      => self::facets( $result->facetCounts, $result->numberRanges, $result->facetCountsApproximate, $this->categories->forVisitor( array_keys( $result->facetCounts[0] ?? array() ) ) ),
 			'etag'        => ETag::forList( array_map( static fn( array $row ): array => array( (int) $row['catalog_product_id'], (int) $row['version'] ), $rows ) ),
 		);
 	}
@@ -208,18 +208,20 @@ final class PublicCatalog implements CatalogOffers {
 	}
 
 	/**
-	 * The response's facets: counts by category and by attribute value, and each number's range.
+	 * The response's facets: counts by category, in the visitor's language as the categories are listed
+	 * (CTL-17, CTL-47), and by attribute value, and each number's range.
 	 *
-	 * @param array<int, array<int, int>>                 $counts      Attribute ID => value ID => products.
+	 * @param array<int, array<int, int>>                 $counts      Attribute ID => value ID => products; categories by original.
 	 * @param array<int, array{min: string, max: string}> $ranges      Number attribute ID => range.
 	 * @param bool                                        $approximate Whether they're estimates.
+	 * @param array<int, int>                             $visitor     Each original category in the visitor's language.
 	 * @return array<string, mixed>
 	 */
-	private static function facets( array $counts, array $ranges, bool $approximate ): array {
+	private static function facets( array $counts, array $ranges, bool $approximate, array $visitor ): array {
 		$categories = array();
-		foreach ( $counts[0] ?? array() as $category_id => $products ) {
+		foreach ( $counts[0] ?? array() as $original => $products ) {
 			$categories[] = array(
-				'category_id' => $category_id,
+				'category_id' => $visitor[ $original ] ?? $original,
 				'count'       => $products,
 			);
 		}

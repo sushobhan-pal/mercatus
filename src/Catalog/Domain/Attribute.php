@@ -49,6 +49,15 @@ final readonly class Attribute {
 	}
 
 	/**
+	 * Its name in a language, falling back to its own (CTL-45).
+	 *
+	 * @param string $language Language, or '' for its own.
+	 */
+	public function nameIn( string $language ): string {
+		return $this->i18n[ $language ] ?? $this->name;
+	}
+
+	/**
 	 * Whether it mirrors a shared variation attribute (CTL-42).
 	 */
 	public function linked(): bool {

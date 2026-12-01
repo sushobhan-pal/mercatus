@@ -40,6 +40,15 @@ final readonly class AttributeValue {
 	) {}
 
 	/**
+	 * Its name in a language, falling back to its own (CTL-45).
+	 *
+	 * @param string $language Language, or '' for its own.
+	 */
+	public function nameIn( string $language ): string {
+		return $this->i18n[ $language ] ?? $this->name;
+	}
+
+	/**
 	 * From a database row.
 	 *
 	 * @param array<string, mixed> $row Row.
