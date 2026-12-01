@@ -174,13 +174,16 @@ final class StoreBlocks {
 		}
 		$last = end( $rows );
 		if ( $more && false !== $last ) {
-			$next  = Cursor::encode( 'name', 'asc', $last['name'], $last['id'] );
+			$next = Cursor::encode( 'name', 'asc', $last['name'], $last['id'] );
+			// add_query_arg() takes new values as they are, so a search with & or # is encoded first.
 			$html .= '<p class="mercatus-stores__more"><a href="' . esc_url(
 				add_query_arg(
-					array_filter(
-						array(
-							'store_cursor' => $next,
-							'store_search' => $search,
+					rawurlencode_deep(
+						array_filter(
+							array(
+								'store_cursor' => $next,
+								'store_search' => $search,
+							)
 						)
 					)
 				)
