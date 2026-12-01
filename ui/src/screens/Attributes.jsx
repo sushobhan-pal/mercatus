@@ -525,7 +525,8 @@ function AttributeValues( { attribute, onClose } ) {
 
 /**
  * The attributes a category's own map allows or requires; the map applies to the whole branch. It's saved
- * whole, with the category's ETag.
+ * whole, with the category's ETag, so it can be changed only once it's loaded: a change made before would be
+ * replaced by the map as stored.
  *
  * @return {Element} The panel.
  */
@@ -533,11 +534,13 @@ function CategoryMap() {
 	const [ category, setCategory ] = useState( null );
 	const [ entries, setEntries ] = useState( [] );
 	const [ etag, setEtag ] = useState( null );
+	const [ loaded, setLoaded ] = useState( null );
 	const [ query, setQuery ] = useState( '' );
 	const [ choices, setChoices ] = useState( [] );
 	const [ result, setResult ] = useState( null );
 
 	useEffect( () => {
+		setLoaded( null );
 		if ( ! category ) {
 			setEntries( [] );
 			return undefined;
@@ -548,6 +551,7 @@ function CategoryMap() {
 				if ( current ) {
 					setEntries( response.data.attributes );
 					setEtag( response.etag );
+					setLoaded( category );
 				}
 			} )
 			.catch( ( failure ) => current && setResult( { error: failure } ) );
@@ -616,7 +620,10 @@ function CategoryMap() {
 				} }
 			/>
 			<Result result={ result } onRemove={ () => setResult( null ) } />
-			{ category && (
+			{ category && loaded !== category && ! result?.error && (
+				<Loading />
+			) }
+			{ category && loaded === category && (
 				<>
 					{ entries.length === 0 && (
 						<p className="mercatus-muted">

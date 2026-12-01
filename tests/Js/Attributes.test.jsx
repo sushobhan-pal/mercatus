@@ -207,6 +207,69 @@ describe( 'Attributes screen', () => {
 		} );
 	} );
 
+	test( 'changes a category’s attributes only once its map has loaded', async () => {
+		let loadMap;
+		apiFetch.mockImplementation( ( { path } ) => {
+			if ( path.startsWith( '/mercatus/v1/catalog/categories' ) ) {
+				return Promise.resolve(
+					ok(
+						page( [
+							{
+								id: 7,
+								name: 'Clothing',
+								slug: 'clothing',
+								parent_id: 0,
+								depth: 0,
+								has_children: false,
+							},
+						] )
+					)
+				);
+			}
+			if ( path.startsWith( '/mercatus/v1/categories/7/attributes' ) ) {
+				return new Promise( ( resolve ) => {
+					loadMap = () =>
+						resolve(
+							ok(
+								{
+									category_id: 7,
+									attributes: [
+										{
+											attribute_id: 5,
+											name: 'Material',
+											type: 'select',
+											is_required: false,
+											sort_order: 0,
+										},
+									],
+								},
+								{ ETag: '"v3"' }
+							)
+						);
+				} );
+			}
+
+			return Promise.resolve( ok( page( [ material ] ) ) );
+		} );
+		render( <Attributes /> );
+
+		await userEvent.click( await screen.findByLabelText( 'Clothing' ) );
+		expect( screen.queryByLabelText( 'Add an attribute' ) ).toBe( null );
+		expect(
+			screen.queryByRole( 'button', {
+				name: 'Save the category’s attributes',
+			} )
+		).toBe( null );
+
+		loadMap();
+		expect(
+			await screen.findByLabelText( 'Material is required' )
+		).toBeInTheDocument();
+		expect(
+			screen.getByLabelText( 'Add an attribute' )
+		).toBeInTheDocument();
+	} );
+
 	test( 'saves a category’s attributes whole, with its ETag', async () => {
 		answer( {
 			category_id: 7,
