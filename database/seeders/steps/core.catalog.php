@@ -7,6 +7,7 @@
 
 declare( strict_types=1 );
 
+use Mercatus\Core\Catalog\Application\AttributeDirectory;
 use Mercatus\Core\Catalog\Domain\Product;
 use Mercatus\Core\Catalog\Infrastructure\MediaLibrary;
 use Mercatus\Core\Catalog\Infrastructure\OutsideEdits;
@@ -16,16 +17,25 @@ use Mercatus\Core\Database\Seeders\SeedStep;
 use Mercatus\Core\Kernel\Kernel;
 
 /**
- * PLAT-10's 5,000 product categories, three levels deep; then 100,000 products: 99,000 vendors' products,
- * spread over the seeded vendors as unevenly as real marketplaces are (vendor n gets a share proportional to
- * 1/n, so a few hold thousands), and 1,000 of the marketplace's own (CTL-23). A fifth are variable, with three
- * to five sizes; SKUs repeat across vendors, never within one (CTL-26). Vendors' products are created and
- * published through their own commands, with two small images each vendor uploaded; the marketplace's are
- * made in WooCommerce and adopted. Pro's seeder step adds the offers PLAT-10 counts beyond one per product.
+ * PLAT-10's 5,000 product categories, three levels deep, which the category index takes in as they're made;
+ * then its 2,000 Tier 2 attributes, with their values, each top-level branch mapping its own 40, the first two
+ * required (5b). Then 100,000 products: 99,000 vendors' products, spread over the seeded vendors as unevenly as
+ * real marketplaces are (vendor n gets a share proportional to 1/n, so a few hold thousands), and 1,000 of the
+ * marketplace's own (CTL-23). A fifth are variable, with three to five sizes; SKUs repeat across vendors, never
+ * within one (CTL-26). Vendors' products are created and published through their own commands, with two small
+ * images each vendor uploaded, and fill their branch's required attributes and about a fifth of the others; the
+ * marketplace's are made in WooCommerce and adopted. Their facets and search text are built as they're saved,
+ * and the counts once the seeder drains the outbox. Pro's seeder step adds the offers PLAT-10 counts beyond one
+ * per product.
  */
 return new class() implements SeedStep {
 
 	private const SIZES = array( 'XS', 'S', 'M', 'L', 'XL' );
+
+	/**
+	 * Attributes each top-level branch maps.
+	 */
+	private const PER_BRANCH = 40;
 
 	/**
 	 * Category term IDs, for products to choose from.
@@ -34,9 +44,24 @@ return new class() implements SeedStep {
 	 */
 	private array $categories = array();
 
+	/**
+	 * Each category's top-level branch.
+	 *
+	 * @var array<int, int>
+	 */
+	private array $tops = array();
+
+	/**
+	 * The attributes each top-level branch maps, with their values.
+	 *
+	 * @var array<int, list<array{id: int, type: string, values: list<int>, required: bool}>>
+	 */
+	private array $schemas = array();
+
 	public function run( SeedContext $context ): void {
 		$services = ( Kernel::instance() ?? throw new RuntimeException( 'The site kernel did not boot.' ) )->container();
 		$this->categories( $context );
+		$this->attributes( $context, $services->get( AttributeDirectory::class ) );
 		$products = $context->count( 'products' );
 		$own      = max( 1, (int) round( $products / 100 ) );
 		$shares   = self::shares( $products - $own, $context->count( 'vendors' ) );
@@ -101,7 +126,8 @@ return new class() implements SeedStep {
 					};
 					$term = wp_insert_term( 'Seed category ' . $n, 'product_cat', array( 'parent' => max( 0, $parent ) ) );
 					if ( is_array( $term ) ) {
-						$this->categories[] = (int) $term['term_id'];
+						$this->categories[]                   = (int) $term['term_id'];
+						$this->tops[ (int) $term['term_id'] ] = $parent > 0 ? ( $this->tops[ $parent ] ?? $parent ) : (int) $term['term_id'];
 						if ( $n > $top && $n <= $top * 10 ) {
 							$middle[] = (int) $term['term_id'];
 						}
@@ -109,6 +135,82 @@ return new class() implements SeedStep {
 				}
 			}
 		);
+	}
+
+	/**
+	 * PLAT-10's Tier 2 attributes, made through the administrators' commands: mostly selects with four to twelve
+	 * values, and multi-selects, numbers and yes-or-no ones. Each top-level branch maps its own 40.
+	 *
+	 * @param SeedContext        $context    Sizes, randomness and batching.
+	 * @param AttributeDirectory $attributes Attribute commands.
+	 */
+	private function attributes( SeedContext $context, AttributeDirectory $attributes ): void {
+		$made = array();
+		wp_set_current_user( 1 );
+		try {
+			$context->inBatches(
+				$context->count( 'attributes' ),
+				100,
+				function ( int $offset, int $size ) use ( $context, $attributes, &$made ): void {
+					for ( $n = $offset + 1; $n <= $offset + $size; $n++ ) {
+						$type = match ( true ) {
+							0 === $n % 20 => 'boolean',
+							0 === $n % 7  => 'number',
+							0 === $n % 5  => 'multiselect',
+							default       => 'select',
+						};
+						$id     = (int) $attributes->createAttribute(
+							array(
+								'name' => 'Seed attribute ' . $n,
+								'type' => $type,
+							) + ( 'number' === $type ? array( 'unit' => 'cm' ) : array() )
+						)['attribute']['id'];
+						$values = array();
+						if ( 'select' === $type || 'multiselect' === $type ) {
+							for ( $k = 1, $last = $context->random->getInt( 4, 12 ); $k <= $last; $k++ ) {
+								$values[] = (int) $attributes->createValue(
+									$id,
+									array(
+										'name'       => 'Value ' . $n . '.' . $k,
+										'sort_order' => $k,
+									)
+								)['value']['id'];
+							}
+						}
+						$made[] = array(
+							'id'     => $id,
+							'type'   => $type,
+							'values' => $values,
+						);
+					}
+				}
+			);
+			$branches = array_values( array_unique( array_filter( $this->tops, static fn( int $top, int $id ): bool => $top === $id, ARRAY_FILTER_USE_BOTH ) ) );
+			foreach ( $branches as $b => $branch ) {
+				$slice = array_slice( $made, $b * self::PER_BRANCH, self::PER_BRANCH );
+				$slice = array() === $slice ? array_slice( $made, 0, self::PER_BRANCH ) : $slice;
+				$attributes->replaceMap(
+					$branch,
+					array_map(
+						static fn( int $index, array $attribute ): array => array(
+							'attribute_id' => $attribute['id'],
+							'is_required'  => $index < 2,
+							'sort_order'   => $index,
+						),
+						array_keys( $slice ),
+						$slice
+					),
+					(int) $attributes->map( $branch )['version']
+				);
+				$this->schemas[ $branch ] = array_map(
+					static fn( int $index, array $attribute ): array => $attribute + array( 'required' => $index < 2 ),
+					array_keys( $slice ),
+					$slice
+				);
+			}
+		} finally {
+			wp_set_current_user( 0 );
+		}
 	}
 
 	/**
@@ -157,10 +259,11 @@ return new class() implements SeedStep {
 		$price    = (string) $context->random->getInt( 1, 500 );
 		$category = $this->categories[ $context->random->getInt( 0, max( 0, count( $this->categories ) - 1 ) ) ] ?? 0;
 		$fields   = array(
-			'name'       => 'Seed product ' . $number,
-			'sku'        => $sku,
-			'categories' => $category > 0 ? array( $category ) : array(),
-			'images'     => array( $images[ $number % count( $images ) ] ),
+			'name'           => 'Seed product ' . $number,
+			'sku'            => $sku,
+			'categories'     => $category > 0 ? array( $category ) : array(),
+			'images'         => array( $images[ $number % count( $images ) ] ),
+			'specifications' => $this->specifications( $context, $category ),
 		);
 		if ( 0 !== $number % 5 ) {
 			return $fields + array(
@@ -191,6 +294,31 @@ return new class() implements SeedStep {
 				$sizes
 			),
 		);
+	}
+
+	/**
+	 * A product's values: its branch's required attributes, and about a fifth of the others.
+	 *
+	 * @param SeedContext $context  Randomness.
+	 * @param int         $category The product's category, or 0.
+	 * @return array<int, mixed> By attribute.
+	 */
+	private function specifications( SeedContext $context, int $category ): array {
+		$specifications = array();
+		foreach ( $this->schemas[ $this->tops[ $category ] ?? 0 ] ?? array() as $attribute ) {
+			if ( ! $attribute['required'] && 0 !== $context->random->getInt( 0, 4 ) ) {
+				continue;
+			}
+			$values                             = $attribute['values'];
+			$specifications[ $attribute['id'] ] = match ( $attribute['type'] ) {
+				'number'      => $context->random->getInt( 1, 200 ) . '.' . $context->random->getInt( 0, 9 ),
+				'boolean'     => 1 === $context->random->getInt( 0, 1 ),
+				'multiselect' => array_values( array_unique( array( $values[ $context->random->getInt( 0, count( $values ) - 1 ) ], $values[ $context->random->getInt( 0, count( $values ) - 1 ) ] ) ) ),
+				default       => $values[ $context->random->getInt( 0, count( $values ) - 1 ) ],
+			};
+		}
+
+		return $specifications;
 	}
 
 	/**

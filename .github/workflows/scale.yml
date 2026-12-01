@@ -63,10 +63,12 @@ jobs:
           fail-on-cache-miss: true
       - run: bin/scale.sh test "${{ matrix.cache }}"
       - if: always()
-        run: cat artifacts/scale/baseline-*.md >> "$GITHUB_STEP_SUMMARY" 2>/dev/null || true
+        run: cat artifacts/scale/baseline-*.md artifacts/scale/facets-*.md >> "$GITHUB_STEP_SUMMARY" 2>/dev/null || true
       - if: always()
         uses: actions/upload-artifact@v7
         with:
           name: scale-baseline-${{ matrix.cache }}
-          path: artifacts/scale/baseline-*
+          path: |
+            artifacts/scale/baseline-*
+            artifacts/scale/facets-*
           if-no-files-found: ignore

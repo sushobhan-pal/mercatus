@@ -58,6 +58,19 @@ final class CatalogSeedStepTest extends WP_UnitTestCase {
 		$this->assertGreaterThanOrEqual( 15, $variable, 'About a fifth are variable.' );
 		$this->assertCount( 2, self::kernel()->container()->get( AvailabilityRepository::class )->sellersWithSku( 'SEED-1' ), 'SKUs repeat across vendors (CTL-26).' );
 		$this->assertSame( 0, get_current_user_id() );
+
+		// 5b: the attributes, the top-level branch's map, and every vendor's product with its required values.
+		// phpcs:disable WordPress.DB.DirectDatabaseQuery -- counting what the step made.
+		$this->assertSame( 2, (int) $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM %i WHERE name LIKE %s', $wpdb->prefix . 'mercatus_attributes', 'Seed attribute %' ) ) );
+		$this->assertGreaterThanOrEqual( 8, (int) $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM %i WHERE name LIKE %s', $wpdb->prefix . 'mercatus_attribute_values', 'Value %' ) ), 'Four to twelve values each.' );
+		$this->assertSame( 2, (int) $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM %i WHERE is_required = 1', $wpdb->prefix . 'mercatus_category_attribute_maps' ) ) );
+		$this->assertSame(
+			0,
+			(int) $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM %i p WHERE p.scope = %s AND ( SELECT COUNT(*) FROM %i s WHERE s.catalog_product_id = p.id ) < 2', $wpdb->prefix . 'mercatus_catalog_products', 'vendor', $wpdb->prefix . 'mercatus_product_specifications' ) ),
+			'Every vendor\'s product has its required values.'
+		);
+		$this->assertGreaterThanOrEqual( 99 * 2, (int) $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(DISTINCT catalog_product_id, attribute_id) FROM %i WHERE attribute_id > 0', $wpdb->prefix . 'mercatus_catalog_facets' ) ), 'The facets hold them.' );
+		// phpcs:enable
 	}
 
 	/**

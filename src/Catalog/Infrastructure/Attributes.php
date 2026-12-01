@@ -469,16 +469,24 @@ final class Attributes implements AttributeDirectory {
 			'mercatus_facets',
 			'terms:' . $attribute_id . ':' . $language . ':r' . $this->cache->revision( self::SCOPE ) . ':' . md5( $page ),
 			self::TTL,
-			fn(): array|false => null === $this->attributes->byId( $attribute_id ) ? false : array_map(
+			function () use ( $attribute_id, $search, $request, $language ): array|false {
+				$values = $this->attributes->valuePage( $attribute_id, $search, $request, $language );
+				// A page with values shows the attribute exists; only an empty one asks, so a page is one query.
+				if ( array() === $values && null === $this->attributes->byId( $attribute_id ) ) {
+					return false;
+				}
+
 				// Pages follow the original names, which the cursor holds; each term reads in the visitor's language.
-				static fn( AttributeValue $value ): array => array(
-					'id'      => $value->id,
-					'version' => $value->version,
-					'name'    => $value->name,
-					'term'    => AttributeSerializer::term( $value, $language ),
-				),
-				$this->attributes->valuePage( $attribute_id, $search, $request, $language )
-			)
+				return array_map(
+					static fn( AttributeValue $value ): array => array(
+						'id'      => $value->id,
+						'version' => $value->version,
+						'name'    => $value->name,
+						'term'    => AttributeSerializer::term( $value, $language ),
+					),
+					$values
+				);
+			}
 		);
 
 		return is_array( $rows ) ? $rows : throw DomainError::of( 'mercatus_attribute_unknown' );
